@@ -168,13 +168,13 @@ function world(tab) {
 }
 function placeInfo() {
   const P = PLACES[place], l = folk(place); for (const b of $('wmap').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.p === place);
-  $('wside').innerHTML = `<div class="pic"><img src="${ART.src('w-' + P.art)}" width="960" height="640" alt="${P.n}"><h2>${P.n}</h2></div>${paras(P.d)}<dl><dt>${place === '冢' ? '住着' : '靠什么过活'}</dt><dd>${P.live}</dd><dt>怎么看长灯</dt><dd>${P.view}</dd></dl><h3>${l.length ? '这里的人' : ''}</h3>${l.length ? `<div class="folk">${l.map(id => `<button data-id="${id}"><span class="fc" style="--f:${FAC[HEROES[id].fac]}">${ART.face(id)}</span>${HEROES[id].n}</button>`).join('')}</div>` : '<p class="none">这里的人还没有登场。</p>'}`; $('wside').scrollTop = 0;
+  $('wside').innerHTML = `<div class="pic"><img src="${ART.src('w-' + P.art)}" width="960" height="640" alt="${P.n}"><h2>${P.n}</h2></div>${paras(P.d)}<dl><dt>靠什么过活</dt><dd>${P.live}</dd><dt>怎么看长灯</dt><dd>${P.view}</dd></dl><h3>${l.length ? '这里的人' : ''}</h3>${l.length ? `<div class="folk">${l.map(id => `<button data-id="${id}"><span class="fc" style="--f:${FAC[HEROES[id].fac]}">${ART.face(id)}</span>${HEROES[id].n}</button>`).join('')}</div>` : '<p class="none">这里的人还没有登场。</p>'}`; $('wside').scrollTop = 0;
   for (const b of $('wside').querySelectorAll('.folk button')) b.onclick = () => tale(b.dataset.id, l);
 }
 /* 长灯把水推开的剖面图 */
 const cut = () => `<div class="cut"><img src="${ART.src('w-cut')}" width="1200" height="750" alt="剖面图：长灯把潮水推开，港里是干的，水漫过两边低处的村镇"><b style="left:50%;top:59%">长灯港，港里是干的</b><b style="left:17%;top:43%">潮水绕开灯光</b><b style="left:79%;top:92%">低处的村镇，越淹越深</b></div>`;
 /* 旧事里哪几章配风景图。章名改了就不配图，不会出错 */
-const CHPIC = {各顾各: 'yan', 失了灯的地方: 'wan', 一百二十年: 'zhong', 今夜: 'gang'};
+const CHPIC = {各顾各: 'yan', 失了灯的地方: 'wan', 一百二十年: 'cheng', 今夜: 'gang'};
 /* 旧事很长：目录跟着走，点章名跳过去，读到哪章亮哪章 */
 function toc() {
   const box = $('wbody'), nav = $('toc'), bs = [...nav.children], top = b => $(b.dataset.c).getBoundingClientRect().top - box.getBoundingClientRect().top, bar = () => matchMedia('(max-width:820px)').matches ? nav.offsetHeight : 0;
@@ -183,7 +183,7 @@ function toc() {
   box.onscroll = mark; mark();
 }
 const WORLD = {
-  map: () => `<div class="wmapw"><div id="wmap"><img src="${ART.src('w-map')}" width="1200" height="900" alt="九灯海地图：长灯港在正中，八处环绕着它，灯冢在海底">${Object.entries(PLACES).map(([k, P]) => { const [x, y, w, h] = P.at; return `<button data-p="${k}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--x:${P.tag || 50}%"><b>${P.n}</b></button>`; }).join('')}</div></div><aside id="wside"></aside>`,
+  map: () => `<div class="wmapw"><div id="wmap"><img src="${ART.src('w-map')}" width="1200" height="900" alt="九灯海地图：长灯港在正中，八处环绕着它">${Object.entries(PLACES).map(([k, P]) => { const [x, y, w, h] = P.at; return `<button data-p="${k}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--x:${P.tag || 50}%"><b>${P.n}</b></button>`; }).join('')}</div></div><aside id="wside"></aside>`,
   past: () => `<article class="page"><h2>${LORE.title.map(x => `<span>${x}</span>`).join('')}</h2><div class="lead">${paras(LORE.open)}</div><div class="why">${cut()}<div>${LORE.facts.map(([n, d]) => `<div class="ft"><b>${n}</b>${paras(d)}</div>`).join('')}</div></div><div class="lore"><nav id="toc" aria-label="目录">${LORE.past.map(([n], i) => `<button data-c="c${i}">${n}</button>`).join('')}<button data-c="cn" class="sep">四种心思</button><button data-c="ca">三件事</button></nav><div class="hist"><h3>九盏灯是怎么变成一盏的</h3>${paras(LORE.before)}${LORE.past.map(([n, d], i) => `<section id="c${i}"><h4>${n}</h4>${CHPIC[n] ? `<img src="${ART.src('w-' + CHPIC[n])}" width="960" height="640" alt="" loading="lazy">` : ''}${paras(d)}</section>`).join('')}<h3 id="cn">潮灯夜当晚：八支签，四种心思</h3>${paras(LORE.night)}<div class="sd">${Object.entries(LORE.sides).map(([k, [a, b, c]]) => `<div style="--c:${RCOL[k]}">${mark(k)}<div><b>${ROLES[k].n}</b><p><em>想要</em>${a}</p><p><em>理由</em>${b}</p><p><em>难处</em>${c}</p></div></div>`).join('')}</div>${paras(LORE.out)}<h3 id="ca">${LORE.askTitle}</h3><ul class="asks">${LORE.asks.map(a => `<li>${a}</li>`).join('')}</ul></div></div></article>`,
   things: () => `<article class="page"><h2>牌和规则，在故事里是什么</h2><div class="thg">${LORE.things.map(t => `<div><span class="pc2">${t.k ? t.k.map(k => ART.icon(k)).join('') : t.r ? mark(t.r) : `<i>${ic(t.i)}</i>`}</span><p><b>${t.n || t.k.map(k => KINDS[k].n).join('、')}</b>${t.d}</p></div>`).join('')}</div></article>`
 };
