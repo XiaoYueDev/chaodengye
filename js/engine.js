@@ -63,6 +63,7 @@ CD.ROLES = {
 CD.CLUE = {hurtKeeper: [1, -1.6, -.2], saveKeeper: [-1.2, 1, .3], hurt: 1, save: 1, loner: .4, drift: 0};
 /* 对熄灯客、护灯使、独行者各有多想打，按猜的把握加权 */
 CD.ATT = {snuff: [-2.2, 3, 1.5], guard: [2.5, -2.2, .6]};
+const ROLE3 = ['snuff', 'guard', 'loner'];
 CD.SETUPS = {
   8: ['keeper', 'guard', 'guard', 'snuff', 'snuff', 'snuff', 'snuff', 'loner'],
   5: ['keeper', 'guard', 'snuff', 'snuff', 'loner']
@@ -143,7 +144,7 @@ class Game {
         v: {}, r: {}, t: {}, m: {}, human: men.includes(i), dealt: 0, kills: 0};
     });
     if (o.scout !== false && this.ps.length === 8) this.ps.find(p => p.role === 'keeper').sk.unshift(SCOUT);
-    this.clue = this.ps.map(() => [0, 0, 0]);   // 公开行为留下的线索：每人三个分，像熄灯客、像护灯使、像独行者
+    this.clue = this.ps.map(() => [0, 0, 0]); this.clueN = 0;   // 公开行为留下的线索：每人三个分，像熄灯客、像护灯使、像独行者
   }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /* 一条记录。step 相同的是同一步（一次出牌、一次发动技能、一个阶段）引出的，界面按它归成一组；d 是画时间线要用的数据，人一律写座位号 */
@@ -591,16 +592,18 @@ class Game {
     if (a === t || a.role === 'keeper') return; const C = CD.CLUE; let d;
     if (t.role === 'keeper') d = sign > 0 ? C.hurtKeeper : C.saveKeeper;
     else { const [x, g, l] = this.guess(null)[t.i], k = sign * (sign > 0 ? C.hurt : C.save); d = [k * (g + C.loner * l - x), k * (x + C.loner * l - g), k * C.drift]; }
-    const c = this.clue[a.i]; for (let i = 0; i < 3; i++) c[i] += d[i] * w; const m = Math.max(...c); for (let i = 0; i < 3; i++) c[i] = Math.max(-8, c[i] - m);
+    const c = this.clue[a.i]; for (let i = 0; i < 3; i++) c[i] += d[i] * w; const m = Math.max(...c); for (let i = 0; i < 3; i++) c[i] = Math.max(-8, c[i] - m); this.clueN++;
   }
   /* v 眼里每个人是 [熄灯客, 护灯使, 独行者] 的把握，三个数加起来是 1。v 为 null 是旁观者的看法。
      出局者身份公开，所以还剩几个什么身份是人人都知道的；v 还知道自己是谁。按线索分配，再凑到人数对得上 */
   guess(v) {
-    const S = ['snuff', 'guard', 'loner'], l = this.ps.filter(q => q.alive && !q.shown && q !== v), n = S.map(r => l.filter(q => q.role === r).length);
-    const key = (v ? v.i : 'x') + '|' + n + '|' + l.map(q => q.i + (q.m.safe ? 's' : '') + ':' + this.clue[q.i]).join(); const was = (this.seen3 ||= {})[v ? v.i : 'x']; if (was?.key === key) return was.out;
-    const W = l.map(q => this.clue[q.i].map((c, i) => i === 0 && q.m.safe ? 0 : n[i] && Math.exp(c)));
-    for (let k = 0; k < 8; k++) { for (let i = 0; i < 3; i++) { const t = W.reduce((a, w) => a + w[i], 0); if (t) for (const w of W) w[i] *= n[i] / t; } for (const w of W) { const t = w[0] + w[1] + w[2]; if (t) for (let i = 0; i < 3; i++) w[i] /= t; } }
-    const out = this.ps.map(q => S.map(r => +(q.role === r && (q.shown || q === v)))); l.forEach((q, i) => { out[q.i] = W[i]; }); this.seen3[v ? v.i : 'x'] = {key, out}; return out;
+    /* 出牌时要问很多遍，局面没变就用上次算好的：at 是线索改过几次，st 把每个人的死活、亮没亮、身份压成一个数 */
+    let st = 0; for (const q of this.ps) st = st * 32 + ROLE3.indexOf(q.role) + 1 + (q.alive ? 4 : 0) + (q.shown ? 8 : 0) + (q.m.safe ? 16 : 0);
+    const me = v ? v.i : 8, was = (this.seen3 ||= [])[me]; if (was && was.at === this.clueN && was.st === st) return was.out;
+    const l = this.ps.filter(q => q.alive && !q.shown && q !== v), n = [0, 0, 0]; for (const q of l) n[ROLE3.indexOf(q.role)]++;
+    const W = l.map(q => this.clue[q.i].map((c, i) => i === 0 && q.m.safe || !n[i] ? 0 : Math.exp(c)));
+    for (let k = 0; k < 8; k++) { for (let i = 0; i < 3; i++) { let t = 0; for (const w of W) t += w[i]; if (t) for (const w of W) w[i] *= n[i] / t; } for (const w of W) { const t = w[0] + w[1] + w[2]; if (t) { w[0] /= t; w[1] /= t; w[2] /= t; } } }
+    const out = this.ps.map(q => ROLE3.map(r => +(q.role === r && (q.shown || q === v)))); l.forEach((q, i) => { out[q.i] = W[i]; }); this.seen3[me] = {at: this.clueN, st, out}; return out;
   }
   /* t 濒死，q 救不救。拿不准的人看其活着对谁有利：护灯一方人越少，越愿意赌其是自己人 */
   rescue(q, t) {
@@ -625,15 +628,15 @@ class Game {
   tilt(p) { const G = this.guess(p), pow = q => 1.5 + q.hp + q.shield + q.hand.length * .4 + this.eqs(q).length * .4; let a = 0, b = 0; for (const q of this.others(p)) { const w = pow(q); if (q.role === 'keeper') b += w; else { a += w * G[q.i][0]; b += w * G[q.i][1]; } } return (a - b) / (a + b); }
   /* 正数是敌人，负数是同伴 */
   att(p, q) {
-    if (p === q) return -5; const left = r => this.ps.filter(x => x.alive && x.role === r).length, rb = left('snuff'), gd = left('guard'), key = q.role === 'keeper', [x, g, l] = key ? [0, 0, 0] : this.guess(p)[q.i], A = CD.ATT;
+    if (p === q) return -5; let rb = 0, gd = 0; for (const x of this.ps) if (x.alive) x.role === 'snuff' ? rb++ : x.role === 'guard' && gd++; const key = q.role === 'keeper', [x, g, l] = key ? [0, 0, 0] : this.guess(p)[q.i], A = CD.ATT;
     if (p.role === 'snuff') return key ? 3 : A.snuff[0] * x + A.snuff[1] * g + A.snuff[2] * l;
     if (p.role === 'loner') {
-      /* 掌灯人必须最后倒，还有别人在时一般得护着。两边谁强先打谁；掌灯人一倒就输，所以熄灯客不用真的更强，接近就先压熄灯客 */
+      /* 掌灯人必须最后倒，还有别人在时一般得护着。两边谁人多先打谁；掌灯人一倒就输，所以平时更防着熄灯客 */
       const k = this.ps.find(x => x.role === 'keeper'), n = this.alive().length, rich = k.hp + k.shield > 3; if (n <= 2) return 5;
-      if (!rb) return key ? -1.2 : 2.5; const e = this.tilt(p);
-      /* 只剩掌灯人和最后一名熄灯客：谁强打谁，让两边互相消耗；掌灯人打到剩 3 点就收手，改去除掉熄灯客 */
-      if (n === 3 && !gd) return rich && e < 0 ? key ? 1 : .3 : key ? -1.5 : 2.5;
-      if (e > (rb > 1 ? -.6 : -.3)) return key ? -1.5 : 2.2 * x - g; return key ? (rich ? -.9 : -1.5) : x + 1.5 * g;
+      if (!rb) return key ? -1.2 : 2.5;
+      /* 只剩掌灯人和最后一名熄灯客：掌灯人更强就两边都打，把其压到剩 3 点再收手，给单挑铺路；否则护着掌灯人，先除熄灯客 */
+      if (n === 3 && !gd) return rich && this.tilt(p) < 0 ? key ? 1 : 1.4 : key ? -1.5 : 2.5;
+      if (rb >= gd + 1) return key ? -1.5 : 2.2 * x - g; return key ? -.9 : x + 1.5 * g;
     }
     if (key) return -3;
     /* 熄灯客都出局了，剩下的敌人是独行者：盯住最像的那个，其他人先不动 */
