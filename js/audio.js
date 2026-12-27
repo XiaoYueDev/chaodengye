@@ -86,7 +86,7 @@ function score(e, me) {
   switch (e.t) {
     case 'use': { const k = e.kind; if (!e.resp) act = {p, k, w, nat: e.c && e.c.nat, ts: e.ts}; if (CD.KINDS[k].type === 'e') { add('use'); break; }
       if (k === 'hit') { if (e.resp && act && act.k === 'duel') { add('clash'); break; } add('hit-' + w, e.resp ? .8 : 1); const nat = e.c && e.c.nat; if (nat) add(nat === 'F' ? 'flame' : 'spark', .7, .06); } else add(k, e.resp ? .85 : 1); break; }
-    case 'equip': add(eq(e.c.k)); break;
+    case 'equip': add(eq(e.c.k)); break; case 'gear': add(eq(e.k), .7); break;
     case 'skill': add(skillKey(p, e.n)); break; case 'note': add(skillKey(p, e.n), .6); break;
     case 'virtual': act = {p, k: e.k, w: 'none', ts: e.ts}; add(e.k === 'hit' ? 'hit-none' : e.k, .8); break;
     case 'dmg': { if (e.lose) { add('lose'); break; } if (e.ab) add('shieldhit'); if (e.ab >= e.n) break;
