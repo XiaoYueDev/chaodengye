@@ -604,7 +604,7 @@ class Game {
   }
   /* t 濒死，q 救不救。拿不准的人看其活着对谁有利：护灯一方人越少，越愿意赌其是自己人 */
   rescue(q, t) {
-    const a = this.att(q, t); if (q === t || a <= -.8) return true; if (t.role === 'keeper' || !/keeper|guard/.test(q.role)) return false;
+    const a = this.att(q, t); if (q === t || a <= -.8) return true; if (t.role === 'keeper') return q.role === 'loner' && this.alive().length > 2; if (!/keeper|guard/.test(q.role)) return false;
     const [x, g] = this.guess(q)[t.i], few = this.ps.filter(p => p.alive && p.role === 'guard').length <= 1; this.hint(`${t.n}像护灯使的把握 ${Math.round(g * 100)}%，像熄灯客 ${Math.round(x * 100)}%`); return g > x + (few ? 0 : .15) && (q.hp > 1 || q.hand.filter(c => this.kind(q, c) === 'soup').length > 1);
   }
   /* 这张锦囊对 t 生效，抵得上 t 掉几点体力。q 看得到自己的手牌，别人的按大概估 */
@@ -621,14 +621,19 @@ class Game {
     if (this.trace) this.hint(!pal && !foe ? `${CD.regard(t, a)}，不去拦` : `${t === q ? '这牌冲着自己来' : CD.regard(t, a)}，影响约合 ${n.toFixed(1)} 点体力，留着【拨雾】值 ${keep.toFixed(2)}，${go ? '值得出' : (on ? gain : -gain) >= 0 ? '不用拦' : '先留着'}`);
     return go;
   }
+  /* 独行者看两边的强弱：1 是只剩熄灯客强，-1 是只剩护灯一方强。按猜的身份算人、体力、手牌 */
+  tilt(p) { const G = this.guess(p), pow = q => 1.5 + q.hp + q.shield + q.hand.length * .4 + this.eqs(q).length * .4; let a = 0, b = 0; for (const q of this.others(p)) { const w = pow(q); if (q.role === 'keeper') b += w; else { a += w * G[q.i][0]; b += w * G[q.i][1]; } } return (a - b) / (a + b); }
   /* 正数是敌人，负数是同伴 */
   att(p, q) {
     if (p === q) return -5; const left = r => this.ps.filter(x => x.alive && x.role === r).length, rb = left('snuff'), gd = left('guard'), key = q.role === 'keeper', [x, g, l] = key ? [0, 0, 0] : this.guess(p)[q.i], A = CD.ATT;
     if (p.role === 'snuff') return key ? 3 : A.snuff[0] * x + A.snuff[1] * g + A.snuff[2] * l;
     if (p.role === 'loner') {
-      if (!rb) return key ? (this.alive().length > 2 ? -1.2 : 5) : 2.5;
-      if (rb >= gd + 1) return key ? -1.5 : 2.2 * x - g;
-      return key ? -.9 : x + 1.5 * g;
+      /* 掌灯人必须最后倒，还有别人在时一般得护着。两边谁强先打谁；掌灯人一倒就输，所以熄灯客不用真的更强，接近就先压熄灯客 */
+      const k = this.ps.find(x => x.role === 'keeper'), n = this.alive().length, rich = k.hp + k.shield > 3; if (n <= 2) return 5;
+      if (!rb) return key ? -1.2 : 2.5; const e = this.tilt(p);
+      /* 只剩掌灯人和最后一名熄灯客：谁强打谁，让两边互相消耗；掌灯人打到剩 3 点就收手，改去除掉熄灯客 */
+      if (n === 3 && !gd) return rich && e < 0 ? key ? 1 : .3 : key ? -1.5 : 2.5;
+      if (e > (rb > 1 ? -.6 : -.3)) return key ? -1.5 : 2.2 * x - g; return key ? (rich ? -.9 : -1.5) : x + 1.5 * g;
     }
     if (key) return -3;
     /* 熄灯客都出局了，剩下的敌人是独行者：盯住最像的那个，其他人先不动 */
