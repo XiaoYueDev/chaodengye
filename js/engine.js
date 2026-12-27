@@ -174,11 +174,12 @@ class Game {
     return r && r[0] || (opt ? null : list[0]);
   }
   async chooseTargets(p, o) { return o.list.length ? await this.ask(p, {t: 'targets', none: [], ...o, max: Math.min(o.max, o.list.length)}) || [] : []; }
-  /* 选一张手牌，同时选交给谁，一次确定。o:{title,list 手牌,to 能给的人,opt,ai}，ai 返回 [牌, 人] 或空；返回 [牌, 人]，不发动时返回空 */
+  /* 选手牌的同时选一名角色，一次确定。o:{title,list 手牌,to 能选的人,n 要几张（不写就是一张）,opt,ai,say}。say 是选好后给玩家看的话，# 代表牌，@ 代表人，不写就是“把#交给@。”
+     ai 返回 [牌, 人] 或空；结果也是 [牌, 人]，不发动时为空。写了 n 时，两处的“牌”都是数组 */
   async chooseGive(p, o) {
-    if (!o.list.length || !o.to.length) return null; const one = [o.list[0], o.to[0]]; if (!o.opt && o.list.length === 1 && o.to.length === 1) return one;
-    const r = await this.ask(p, {t: 'give', opt: false, none: null, ...o, ai: () => { const x = o.ai(); return x ? {cards: [x[0]], targets: [x[1]]} : null; }});
-    return r ? [r.cards[0], r.targets[0]] : o.opt ? null : one;
+    const n = o.n || 1, out = (cs, t) => [o.n ? cs : cs[0], t]; if (o.list.length < n || !o.to.length) return null; if (!o.opt && o.list.length === n && o.to.length === 1) return out(o.list.slice(), o.to[0]);
+    const r = await this.ask(p, {t: 'give', opt: false, none: null, ...o, n, ai: () => { const x = o.ai(); return x ? {cards: [].concat(x[0]), targets: [x[1]]} : null; }});
+    return r ? out(r.cards, r.targets[0]) : o.opt ? null : out(o.list.slice(0, n), o.to[0]);
   }
   /* 从几个选项里选一个，返回下标；opts 为文字，可用的才列出 */
   choose(p, title, opts, ai, opt) { return opts.length === 1 && !opt ? Promise.resolve(opts[0][0]) : this.ask(p, {t: 'option', title, opts, opt: !!opt, ai, none: opt ? null : opts[0][0]}).then(async v => { if (/的「.+」：选择一项|：猜扣下/.test(title)) { const o = opts.find(o => o[0] === v); if (o) await this.ev('pick', {p, txt: o[1]}); } return v; }); /* 别人的技能让他选：选了什么是公开的，台面要写出来 */ }

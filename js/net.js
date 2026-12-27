@@ -58,7 +58,7 @@ function patch(G, d) {
 
 /* ---------- 询问和回答 ---------- */
 /* 询问发给被问的人：选项是他本来就该看到的 */
-const packAsk = r => ({t: r.t, title: r.title, d: r.d, tag: r.tag, min: r.min, max: r.max, opt: !!r.opt, opts: r.opts, list: r.list && pack(r.list), to: r.to && pack(r.to), eq: r.eq && pack(r.eq), hand: r.hand, order: r.order, kin: r.kin, by: r.by, n: r.n, who: r.who && pack(r.who)});
+const packAsk = r => ({t: r.t, title: r.title, d: r.d, tag: r.tag, min: r.min, max: r.max, opt: !!r.opt, opts: r.opts, list: r.list && pack(r.list), to: r.to && pack(r.to), say: r.say, eq: r.eq && pack(r.eq), hand: r.hand, order: r.order, kin: r.kin, by: r.by, n: r.n, who: r.who && pack(r.who)});
 const packAnswer = (r, a) => a === null || a === undefined ? null : r.t === 'cards' ? a.map(c => c.id) : r.t === 'targets' ? a.map(p => p.i) : r.t === 'give' ? {cards: a.cards.map(c => c.id), targets: a.targets.map(p => p.i)} : r.t === 'pick' ? (r.n ? a.map(c => c === 'hand' ? c : c.id) : a === 'hand' ? a : a.id) : r.t === 'play' && !a.end ? {card: a.card && a.card.id, skill: a.skill, cards: (a.cards || []).map(c => c.id), targets: (a.targets || []).map(p => p.i)} : a;
 /* 服务器核对回答，不合规则就返回 undefined。a 是对方发来的，什么都可能有 */
 function readAnswer(G, p, r, a) {
@@ -68,7 +68,7 @@ function readAnswer(G, p, r, a) {
   if (r.t === 'pick' && r.n) { if (!Array.isArray(a) || a.length !== r.n) return; const h = a.filter(x => x === 'hand').length, l = pickAll(a.filter(x => x !== 'hand'), r.eq, 'id'); return l && h <= r.hand ? a.map(x => x === 'hand' ? x : l.find(c => c.id === x)) : undefined; } // 一次挑 n 张
   if (r.t === 'pick') return a === 'hand' ? (r.hand ? a : undefined) : r.eq.find(c => c.id === a);
   if (r.t === 'cards' || r.t === 'targets') { const l = pickAll(a, r.list, r.t === 'cards' ? 'id' : 'i'); if (l && r.kin && new Set(l.map(c => r.kin[r.list.indexOf(c)])).size !== l.length) return; return l && (l.length ? l.length >= (r.min ?? 1) && l.length <= (r.max ?? 1) : r.opt || !r.min) ? l : undefined; }
-  if (r.t === 'give') { if (a === null) return r.opt ? null : undefined; const c = pickAll(a?.cards, r.list, 'id'), q = pickAll(a?.targets, r.to, 'i'); return c?.length === 1 && q?.length === 1 ? {cards: c, targets: q} : undefined; } // 一张牌和接牌的人
+  if (r.t === 'give') { if (a === null) return r.opt ? null : undefined; const c = pickAll(a?.cards, r.list, 'id'), q = pickAll(a?.targets, r.to, 'i'); return c?.length === r.n && q?.length === 1 ? {cards: c, targets: q} : undefined; } // n 张牌和一名角色
   if (r.t !== 'play' || !a || typeof a !== 'object') return; if (a.end === true) return {end: true};
   const ts = pickAll(a.targets, G.alive(), 'i'); if (!ts) return;
   if (a.skill) {

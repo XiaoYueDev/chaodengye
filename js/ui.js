@@ -655,7 +655,7 @@ function caught() {
 addEventListener('resize', () => { if (G && !$('game').hidden) { render(); drawArrows(aims(), true); } });
 
 /* ---------- 询问玩家 ---------- */
-const only = r => r.list?.length === 1 && (r.t === 'cards' ? r.min <= 1 && r.max >= 1 : r.t === 'give'); // 只有一张能选：先替玩家选上
+const only = r => r.t === 'give' ? r.list.length === r.n : r.t === 'cards' && r.list.length === 1 && r.min <= 1 && r.max >= 1; // 能选的牌刚好够数：先替玩家选上
 let askAt = 0, endArm = false, endT = 0; // askAt：这次询问出现的时刻；endArm：还有牌能用时，“结束回合”已经点过一下
 const early = () => only(req) && (req.t !== 'give' || req.to.length === 1) && performance.now() - askAt < 350; // 刚弹出就点到的“确定”多半是上一步的连点，不算
 function arm() { endArm = true; clearTimeout(endT); endT = setTimeout(() => { if (endArm) { endArm = false; if (req) render(); } }, 4000); SND.play('nope'); render(); }
@@ -689,7 +689,7 @@ function state() {
   if (r.t === 'cards') return {...o, cards: r.list, title: r.title, sub: r.pool ? '点台面上亮着的牌。' : '', ok: sel.cards.length >= r.min && sel.cards.length <= r.max, max: r.max};
   if (r.t === 'option') return {...o, title: r.title};
   if (r.t === 'targets') return {...o, targets: r.list, title: r.title, ok: sel.targets.length >= r.min, tmax: r.max};
-  if (r.t === 'give') { const [c] = sel.cards, [q] = sel.targets; return {...o, cards: r.list, targets: r.to, max: 1, tmax: 1, title: r.title, ok: !!(c && q), sub: c && q ? `把${kn(c.k)}交给${q.n}。` : c ? '再选交给谁。' : q ? `再选一张手牌，交给${q.n}。` : '选一张手牌，再选交给谁。'}; }
+  if (r.t === 'give') { const cs = sel.cards, [q] = sel.targets, left = r.n - cs.length; return {...o, cards: r.list, targets: r.to, max: r.n, tmax: 1, title: r.title, ok: !left && !!q, sub: !left && q ? (r.say || '把#交给@。').replace('#', cs.map(c => kn(c.k)).join('')).replace('@', q.n) : left ? `${cs.length || q ? '再选' : '选'} ${left} 张手牌${q ? '' : '和一名角色'}。` : '再选一名角色。'}; }
   if (r.t !== 'play') return o;
   if (sel.skill) { const s = sel.skill, a = s.act, c = a.cards, t = a.targets, cmin = c ? num(c.min, G, me) : 0, cmax = c ? num(c.max, G, me) : 0, tmin = t ? num(t.min, G, me, sel.cards) : 0, tmax = t ? num(t.max, G, me, sel.cards) : 0; o.max = c ? cmax : 0; o.tmax = tmax; o.title = `「${s.n}」`; o.sub = ([cmax ? `选 ${span(cmin, cmax)} 张牌` : '', t && (tmax || !cmin) ? `选 ${span(tmin, tmax)} 名角色` : ''].filter(Boolean).join('，再') || '按确定发动') + '。' + (TOUCH ? '长按' : '指着') + '技能名看说明。';
     if (c) o.cards = me.hand.filter(x => c.f(G, me, x)); if (t && tmax && sel.cards.length >= cmin) o.targets = G.alive().filter(q => t.f(G, me, q, sel.cards)); o.ok = sel.cards.length >= cmin && sel.targets.length >= tmin && sel.targets.length <= tmax && (!a.valid || a.valid(G, me, sel.cards, sel.targets)); return o; }
