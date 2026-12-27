@@ -53,7 +53,8 @@ function justify() {
   }
 }
 const TUNE = {home: 'main', world: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里不放歌
-const show = id => { SND.song(TUNE[id] || ''); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'game']) $(s).hidden = s !== id; };
+const VERSE = 16.2; // 《同上灯楼》第 18 秒开口唱。选将时间短，跳过前奏，从开口前一小节放起
+const show = id => { SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'game']) $(s).hidden = s !== id; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 首页与选角色 ---------- */
