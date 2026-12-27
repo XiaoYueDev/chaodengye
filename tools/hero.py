@@ -132,13 +132,18 @@ def story(src):
         if n != 1: die('world.js 里没找到要换的位置', pat)
     rows = lambda l: ',\n    '.join('[' + ', '.join(map(q, x)) + ']' for x in l)
     if bad := [f"{k} {v[0]}" for k, v in D['角色'].items() if k not in H or H[k]['n'] != v[0]]: die('文案里的角色和游戏对不上', bad)
-    for k, p in D['地方'].items(): put(rf"^(  {k}: \{{n: )'[^\n]*?'(, art.*?, )d: '[^\n]*'\}}", lambda m: f"{m[1]}{q(p['n'])}{m[2]}d: {q(p['d'])}, live: {q(p['live'])}, view: {q(p['view'])}}}")
+    for k, p in D['地方'].items(): put(rf"^(  {k}: \{{n: )'[^\n]*?'(, art.*?, )d: '[^\n]*'\}}", lambda m: f"{m[1]}{q(p['n'])}{m[2]}d: {q(p['d'])}, live: {q(p['live'])}, view: {q(p['view'])}, lamp: {q(p['lamp'])}}}")
     kind = lambda k, n: f"i: {q(k[0])}, n: {q(n)}" if k[0] in ('dist', 'flip', 'hp', 'shield') else f"r: {q(k[0])}, n: {q(n)}" if k[0] in ('keeper', 'guard', 'snuff', 'loner') else 'k: [' + ', '.join(map(q, k)) + ']'
     a, _, b = W['标题'].partition('，'); title = ', '.join(q(x) for x in ([a + '，', b] if b else [a]))
+    years = ',\n    '.join(f"[{q(e)}, [" + ',\n      '.join('[' + ', '.join([*map(q, x[:4]), '[' + ', '.join(map(q, x[4])) + ']']) + ']' for x in l) + ']]' for e, l in W['年表'])
     lore = f"""CD.LORE = {{
   title: [{title}],
   open: {q(W['开头'])},
   facts: [{rows(W['facts'])}],
+  /* 大事年表：[年代, [[时候, 事, 说明, 章名（点了跳过去）, [相关角色]]]]。事留空、只写一名角色的，是那个人自己的年份 */
+  yearsTitle: {q(W['年表标题'])},
+  yearsLead: {q(W['年表引子'])},
+  years: [{years}],
   before: {q(W['旧事引子'])},
   past: [{rows(W['past'])}],
   night: {q(W['潮灯夜当晚'])},
