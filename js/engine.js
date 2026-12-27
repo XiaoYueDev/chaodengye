@@ -59,6 +59,10 @@ CD.ROLES = {
   snuff:  {n: '熄灯客', c: '熄', goal: '击倒掌灯人'},
   loner:  {n: '独行者', c: '独', goal: '先除掉其他所有人，最后击倒掌灯人'}
 };
+/* 猜身份的线索，三个数依次是像熄灯客、像护灯使、像独行者 */
+CD.CLUE = {hurtKeeper: [1, -1.6, -.2], saveKeeper: [-1.2, 1, .3], hurt: 1, save: 1, loner: .4, drift: 0};
+/* 对熄灯客、护灯使、独行者各有多想打，按猜的把握加权 */
+CD.ATT = {snuff: [-2.2, 3, 1.5], guard: [2.5, -2.2, .6]};
 CD.SETUPS = {
   8: ['keeper', 'guard', 'guard', 'snuff', 'snuff', 'snuff', 'snuff', 'loner'],
   5: ['keeper', 'guard', 'snuff', 'snuff', 'loner']
@@ -139,7 +143,7 @@ class Game {
         v: {}, r: {}, t: {}, m: {}, human: i === o.human, dealt: 0, kills: 0};
     });
     if (o.scout !== false && this.ps.length === 8) this.ps.find(p => p.role === 'keeper').sk.unshift(SCOUT);
-    this.sus = this.ps.map(p => p.role === 'keeper' ? -5 : 0);   // 公开行为推出的嫌疑：正数像熄灯客，负数像护灯使
+    this.clue = this.ps.map(() => [0, 0, 0]);   // 公开行为留下的线索：每人三个分，像熄灯客、像护灯使、像独行者
   }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /* 一条记录。step 相同的是同一步（一次出牌、一次发动技能、一个阶段）引出的，界面按它归成一组；d 是画时间线要用的数据，人一律写座位号 */
@@ -314,7 +318,7 @@ class Game {
     this.log(`${this.nm(t)}濒死，等待【暖汤】`, 'dmg'); await this.ev('dying', {p: t}); await this.each(t, 'onDying');
     for (const q of this.order(this.cur?.alive ? this.cur : t)) while (t.hp <= 0 && t.alive && q.alive) {
       const l = q.hand.filter(c => this.kind(q, c) === 'soup' || (q === t && c.k === 'edge')).concat(q.m.joy || []); if (!l.length) break;
-      const [c] = await this.chooseCards(q, {title: (q === t ? '你已濒死，使用【暖汤】或【姜酒】自救？' : `${t.n}濒死，使用【暖汤】相救？`) + (q.m.joy ? '也可以移去一张「忘忧」。' : ''), list: l, min: 1, max: 1, opt: true, ai: () => q === t || this.att(q, t) <= -.8 ? [l.find(c => c.k === 'edge') || l[l.length - 1]] : []});
+      const [c] = await this.chooseCards(q, {title: (q === t ? '你已濒死，使用【暖汤】或【姜酒】自救？' : `${t.n}濒死，使用【暖汤】相救？`) + (q.m.joy ? '也可以移去一张「忘忧」。' : ''), list: l, min: 1, max: 1, opt: true, ai: () => this.rescue(q, t) ? [l.find(c => c.k === 'edge') || l[l.length - 1]] : []});
       if (!c) break; if (q.m.joy?.includes(c)) { this.dropJoy(q, c); await this.skill(q, '忘忧', '移去一张「忘忧」'); } else { const k = this.kind(q, c); await this.take(q, c); const was = await this.played(q, c, k, [t]); await this.settle(q, c); await this.heal(t, 1, q !== t ? q : null); await this.done(q, c, k, was); continue; } await this.heal(t, 1, q !== t ? q : null); }
     if (t.hp <= 0 && t.alive) await this.die(t, src);
   }
@@ -479,10 +483,7 @@ class Game {
       for (const q of this.order(this.cur || src)) {
         const c = await this.respond(q, on ? `${src === t ? '' : src.n + '的'}【${CD.KINDS[k].n}】即将对${t === q ? '你' : t.n}生效，打出【拨雾】抵消？` : `【拨雾】即将抵消对${t === q ? '你' : t.n}的【${CD.KINDS[k].n}】，打出【拨雾】反制？`,
           c => this.kind(q, c) === 'clear' || !!this.any(q, 'asClear', c), l => {
-            const a = this.att(q, t), sev = {snatch: .55, toss: .45, duel: .45, blaze: .25, borrow: .3, tide: .4, din: .4, fog: .95, famine: .8, storm: .5, lantern: .3, salve: .35, dig: .2, market: .1, cable: .1}[k] || .3;
-            let w = bad ? (a < -.7 ? sev + (t.hp <= 1 && /tide|din|duel|blaze/.test(k) ? .5 : 0) : 0) : (a > .7 ? sev : 0); if (!on) w = (bad ? a > .7 : a < -.7) ? .6 : 0; if (q === src && src !== t && on) w = 0;
-            if (this.trace) this.hint(w ? `${t === q ? '这牌冲着自己来' : CD.regard(t, a)}，这张牌值得拦的程度 ${sev}，出【拨雾】的机会是 ${Math.round(Math.min(1, w) * 100)}%，掷骰决定` : t === q ? '不值得拦' : `${CD.regard(t, a)}，不去拦`);
-            return this.R() < w ? this.cheap(q, l)[0] : null; }, 'clear', poll);
+            return this.fogged(q, src, t, k, bad, on, l) ? this.cheap(q, l)[0] : null; }, 'clear', poll);
         if (c) { hit = [q, c]; break; } }
       if (!hit) break; const [q, c] = hit; await this.take(q, c); if (this.any(q, 'asClear', c) && c.k !== 'clear') q.r.usedClear = 1;
       const was = await this.played(q, c, 'clear', [], 'use'); await this.settle(q, c); await this.done(q, c, 'clear', was, 'use'); if (bad === on) this.help(q, t, .5); else this.harm(q, t, .3); on = !on; }
@@ -583,24 +584,61 @@ class Game {
   }
 
   /* ---------- 电脑的判断（只用公开信息和自己的身份） ---------- */
-  harm(a, t, w) { if (a === t || a.role === 'keeper') return; const s = this.sus[t.i]; const d = t.role === 'keeper' ? 1.4 : s > 1 ? -.7 : s < -1 ? .7 : 0; this.sus[a.i] = Math.max(-5, Math.min(5, this.sus[a.i] + d * w)); }
-  help(a, t, w) { if (a === t || a.role === 'keeper') return; const s = this.sus[t.i]; const d = t.role === 'keeper' ? -1.4 : s > 1 ? .7 : s < -1 ? -.7 : 0; this.sus[a.i] = Math.max(-5, Math.min(5, this.sus[a.i] + d * w)); }
+  /* 猜身份。a 害 t、帮 t 各有几分像三种身份干的，记进 a 的三个分；w 是这件事的分量。对掌灯人动手最说明问题，对别人动手要看那人大概是谁 */
+  harm(a, t, w) { this.mark3(a, t, w, 1); }
+  help(a, t, w) { this.mark3(a, t, w, -1); }
+  mark3(a, t, w, sign) {
+    if (a === t || a.role === 'keeper') return; const C = CD.CLUE; let d;
+    if (t.role === 'keeper') d = sign > 0 ? C.hurtKeeper : C.saveKeeper;
+    else { const [x, g, l] = this.guess(null)[t.i], k = sign * (sign > 0 ? C.hurt : C.save); d = [k * (g + C.loner * l - x), k * (x + C.loner * l - g), k * C.drift]; }
+    const c = this.clue[a.i]; for (let i = 0; i < 3; i++) c[i] += d[i] * w; const m = Math.max(...c); for (let i = 0; i < 3; i++) c[i] = Math.max(-8, c[i] - m);
+  }
+  /* v 眼里每个人是 [熄灯客, 护灯使, 独行者] 的把握，三个数加起来是 1。v 为 null 是旁观者的看法。
+     出局者身份公开，所以还剩几个什么身份是人人都知道的；v 还知道自己是谁。按线索分配，再凑到人数对得上 */
+  guess(v) {
+    const S = ['snuff', 'guard', 'loner'], l = this.ps.filter(q => q.alive && !q.shown && q !== v), n = S.map(r => l.filter(q => q.role === r).length);
+    const key = (v ? v.i : 'x') + '|' + n + '|' + l.map(q => q.i + (q.m.safe ? 's' : '') + ':' + this.clue[q.i]).join(); const was = (this.seen3 ||= {})[v ? v.i : 'x']; if (was?.key === key) return was.out;
+    const W = l.map(q => this.clue[q.i].map((c, i) => i === 0 && q.m.safe ? 0 : n[i] && Math.exp(c)));
+    for (let k = 0; k < 8; k++) { for (let i = 0; i < 3; i++) { const t = W.reduce((a, w) => a + w[i], 0); if (t) for (const w of W) w[i] *= n[i] / t; } for (const w of W) { const t = w[0] + w[1] + w[2]; if (t) for (let i = 0; i < 3; i++) w[i] /= t; } }
+    const out = this.ps.map(q => S.map(r => +(q.role === r && (q.shown || q === v)))); l.forEach((q, i) => { out[q.i] = W[i]; }); this.seen3[v ? v.i : 'x'] = {key, out}; return out;
+  }
+  /* t 濒死，q 救不救。拿不准的人看其活着对谁有利：护灯一方人越少，越愿意赌其是自己人 */
+  rescue(q, t) {
+    const a = this.att(q, t); if (q === t || a <= -.8) return true; if (t.role === 'keeper' || !/keeper|guard/.test(q.role)) return false;
+    const [x, g] = this.guess(q)[t.i], few = this.ps.filter(p => p.alive && p.role === 'guard').length <= 1; this.hint(`${t.n}像护灯使的把握 ${Math.round(g * 100)}%，像熄灯客 ${Math.round(x * 100)}%`); return g > x + (few ? 0 : .15) && (q.hp > 1 || q.hand.filter(c => this.kind(q, c) === 'soup').length > 1);
+  }
+  /* 这张锦囊对 t 生效，抵得上 t 掉几点体力。q 看得到自己的手牌，别人的按大概估 */
+  brunt(q, t, k) {
+    const me = q === t, has = f => t.hand.some(f), hurt = t.hp + t.shield <= 1 ? 3 : t.hp <= 2 ? 1.5 : 1, safe = k === 'tide' ? c => c.k === 'dodge' : c => this.isHit(t, c);
+    if (k === 'tide' || k === 'din') return me ? has(safe) ? .3 : hurt : hurt * (t.hand.length ? .65 : 1); if (k === 'duel') return me ? t.hand.filter(safe).length > 1 ? .4 : hurt : hurt * .7;
+    if (k === 'blaze') return hurt * .6; if (k === 'fog') return .5 + Math.min(4, t.hand.length) * .4; if (k === 'famine') return t.hand.length <= 2 ? 1.6 : 1.2; if (k === 'lantern' || k === 'salve') return t.hp >= t.max ? 0 : t.hp <= 1 ? 1.3 : .7;
+    return {snatch: 1, toss: .7, borrow: .4, storm: .4, dig: .8, market: .3, cable: .1}[k] ?? .5;
+  }
+  /* 出不出【拨雾】：这张牌生效（on 为假是正要被抵消）对自己这边的影响，和把【拨雾】留到后面的价值比 */
+  fogged(q, src, t, k, bad, on, l) {
+    const a = this.att(q, t), pal = a <= -.7, foe = a >= .7, near = t === q ? 1 : t.role === 'keeper' ? .9 : Math.min(1, Math.abs(a) / 2.5) * .8, n = this.brunt(q, t, k) * near, gain = bad === foe ? n : -n;
+    const keep = (l.length > 1 ? .2 : .4) + (q.hp <= 2 && t !== q ? .2 : 0), go = (pal || foe) && !(q === src && src !== t && on) && (on ? -gain : gain) + this.R() * .3 - .15 > keep;
+    if (this.trace) this.hint(!pal && !foe ? `${CD.regard(t, a)}，不去拦` : `${t === q ? '这牌冲着自己来' : CD.regard(t, a)}，影响约合 ${n.toFixed(1)} 点体力，留着【拨雾】值 ${keep.toFixed(2)}，${go ? '值得出' : (on ? gain : -gain) >= 0 ? '不用拦' : '先留着'}`);
+    return go;
+  }
   /* 正数是敌人，负数是同伴 */
   att(p, q) {
-    if (p === q) return -5; const s = q.shown && q.role === 'snuff' ? 5 : q.m.safe && p.role === 'snuff' ? -5 : this.sus[q.i], left = r => this.ps.filter(x => x.alive && x.role === r).length; // 出局者身份公开，存活人数可推
-    const rb = left('snuff'), gd = left('guard'), key = q.role === 'keeper';
-    if (p.role === 'snuff') return key ? 3 : s < -1 ? 2 : s > 1 ? -2 : (this.round >= 4 ? .5 : .2);
+    if (p === q) return -5; const left = r => this.ps.filter(x => x.alive && x.role === r).length, rb = left('snuff'), gd = left('guard'), key = q.role === 'keeper', [x, g, l] = key ? [0, 0, 0] : this.guess(p)[q.i], A = CD.ATT;
+    if (p.role === 'snuff') return key ? 3 : A.snuff[0] * x + A.snuff[1] * g + A.snuff[2] * l;
     if (p.role === 'loner') {
       if (!rb) return key ? (this.alive().length > 2 ? -1.2 : 5) : 2.5;
-      if (rb >= gd + 1) return key ? -1.5 : s > 1 ? 2.2 : s < -1 ? -1 : .3;
-      return key ? -.9 : s < -1 ? 1.5 : s > 1 ? 1 : .4;
+      if (rb >= gd + 1) return key ? -1.5 : 2.2 * x - g;
+      return key ? -.9 : x + 1.5 * g;
     }
     if (key) return -3;
-    if (!rb) { const o = this.alive().filter(x => x !== p && x.role !== 'keeper'); if (o.length === 1) return 3; const m = Math.max(...o.map(x => this.sus[x.i])); return s >= m - .01 ? 1.6 : -.5; }
-    return s > 1 ? 2.5 : s < -1 ? -2 : .2;
+    /* 熄灯客都出局了，剩下的敌人是独行者：盯住最像的那个，其他人先不动 */
+    if (!rb) { const G = this.guess(p), m = Math.max(...this.alive().filter(x => x !== p && x.role !== 'keeper').map(x => G[x.i][2])); return l >= m - .001 ? 1 + 2 * l : l - 1.5 * g; }
+    return A.guard[0] * x + A.guard[1] * g + A.guard[2] * l;
   }
   val(p, c) { const k = this.kind(p, c); if (k === 'poison') return !p.hand.includes(c) || this.any(p, 'keepBane') ? -3 : p.hp <= 1 ? 20 : VAL.poison; // 留着占一格，弃掉掉 1 点体力
-    let v = VAL[k] ?? EQV[k] - (p.eq[CD.KINDS[k].slot] ? 1 : 0); if ((k === 'hit' || k === 'dodge') && p.hand.filter(x => this.kind(p, x) === k).length > 1) v -= 1.4; return v; }
+    let v = VAL[k] ?? EQV[k] - (p.eq[CD.KINDS[k].slot] ? 1 : 0); if ((k === 'hit' || k === 'dodge') && p.hand.filter(x => this.kind(p, x) === k).length > 1) v -= 1.4; 
+    /* 快撑不住时，闪身更值钱；够不着任何敌人时，突袭先不值钱 */
+    if (k === 'dodge' && p.hp + p.shield <= 2) v += 1; if (k === 'hit' && !this.others(p).some(t => this.att(p, t) >= .8 && this.inR(p, t))) v -= 1; return v; }
   cheap(p, l) { return l.slice().sort((a, b) => this.val(p, a) - this.val(p, b)); }
   /* 有多想打 t：越恨、越脆越高。挑目标时再加 0～0.8 的随机数 */
   aim(p, t) { return this.att(p, t) * 2 - t.hp - t.shield - t.hand.length * .35 - (t.eq.a ? .5 : 0) + (this.any(p, 'pref', t) || 0) + (p.role === 'snuff' && t.role === 'keeper' ? 1 : 0); }
