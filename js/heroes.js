@@ -582,12 +582,72 @@ add('lanshuai', '蓝甩', '甩鱼娘', '法', '056', 3, '接不住？那就挨�
   FUSANG
 ], {sex: 'f', clan: '扶桑'});
 
+/* 伍样：势力在五种之间变来变去，每种势力只有一个技能生效。TURN 是「流影」按类别变成什么势力，第三项是电脑多喜欢变过去 */
+const FIVE = ['战', '刺', '法', '射', '辅'], TURN = {b: ['基本牌', '战', 2.5], t: ['锦囊牌', '法', 0], e: ['装备牌', '射', 1]}, sort = c => ({b: 'b', e: 'e'})[KINDS[c.k].type] || 't';
+const gears = p => p.hand.filter(c => sort(c) === 'e').concat(Object.values(p.eq).filter(Boolean));
+/* 「流矢」：最不心疼的一张装备，和敌人身上最想拿的装备 */
+const spare = (G, p) => gears(p).map(c => [G.val(p, c) + (p.hand.includes(c) ? 0 : 2), c]).sort((a, b) => a[0] - b[0])[0][1];
+const loot = (G, p) => G.foes(p, any(G, p)).flatMap(t => G.eqs(t)).sort((a, b) => CD.EQV[b.k] - CD.EQV[a.k]);
+/* 「流辉」：现在有目标可选的普通锦囊牌，[代号, 能选谁]。【拨雾】在别人用锦囊时才问 */
+const wild = (G, p) => Object.keys(KINDS).filter(k => KINDS[k].type === 't' && k !== 'clear').map(k => [k, G.spec(p, p.hand[0], k)]).filter(x => x[1].list.length);
+/* 电脑拿所有手牌换哪种锦囊最划算，不划算就返回空。反正要弃的牌不算成本，变成辅还能多摸牌，所以加 4 */
+function shine(G, p) {
+  if (!p.hand.length) return null; const bad = p.hand.filter(c => c.k === 'poison').length; if (bad && bad >= p.hp) return null; let best = null; const put = (v, k, ts) => { if (!best || v > best.v) best = {v, k, ts}; }, sway = l => l.reduce((a, t) => a + Math.max(-2, Math.min(2, G.att(p, t))), 0);
+  for (const [k, sp] of wild(G, p)) { const f = sp.auto ? [] : G.foes(p, sp.list), t = f[0];
+    if (k === 'dig') put(9, k, sp.list); else if (k === 'market') put(4, k, sp.list); else if (/^(din|tide)$/.test(k)) put(sway(sp.list.filter(t => t.eq.a?.k !== 'cape')) * 2.2, k, sp.list); else if (k === 'lantern') put(-sway(sp.list.filter(t => t !== p)) * 2 + (p.hp < p.max ? p.hp < 3 ? 6 : 3 : 0), k, sp.list);
+    else if (k === 'salve') { if (p.hp < p.max) put(p.hp < 3 ? 9.5 : 4, k, [p]); } else if (k === 'snatch') { const x = f.find(t => G.cards(t).length); if (x) put(8.5, k, [x]); } else if (k === 'toss') { const x = f.find(t => G.cards(t).length); if (x) put(5, k, [x]); }
+    else if (k === 'duel') { const x = f.find(t => !t.veil && t.hand.length < 2); if (x) put(x.hp + x.shield < 2 ? 13 : 6.5, k, [x]); } }
+  const cost = G.cheap(p, p.hand).slice(-Math.max(1, G.handLimit(p))).reduce((a, c) => a + Math.max(1, G.val(p, c)), 0); return best && best.v + 4 > cost ? best : null;
+}
+add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行？', [
+  {id: 'myriad', n: '万象', tag: '限定技', once: 'myriad', d: '限定技，其他角色的回合开始时，你可以复原你的角色牌，然后将势力变更为任意一个其他势力。',
+    badge: p => ['势力', CD.facOf(p)], turned(G, p) { p.r.hush = 0; },
+    async seeStart(G, p, q) {
+      if (q === p || p.v.myriad || p.r.hush) return; const now = CD.facOf(p), v = await G.choose(p, `「万象」：复原角色牌并变更势力？你现在是${now}势力。（${q.n}的回合开始）`, [...FIVE.filter(f => f !== now).map(f => [f, '变成' + f]), ['no', '本轮不再问']], () => {
+        const stuck = now === '射' && !gears(p).length || now === '法' && p.hand.length > 3; return p.stun || p.hp <= 1 && now !== '辅' || G.round > 1 && stuck ? now === '辅' ? '战' : '辅' : null; }, true);
+      if (v === 'no') p.r.hush = 1; if (!v || v === 'no') return; p.v.myriad = 1; await G.skill(p, '万象', `复原角色牌，变成${v}势力`);
+      if (p.link) { p.link = false; await G.ev('mark', {p}); } if (p.stun) await G.turnOver(p); await G.turnTo(p, v); }},
+  {id: 'windedge', n: '流锋', tag: '势力技', fac: '战', d: '战势力技，当你造成或受到伤害后，你可以摸X张牌，然后将势力变更为刺（X为此次伤害值）。',
+    /* 同一次伤害里，「流影」变回战之后还能接着发动，但每次伤害只问一次。p.t.edged 记这次伤害问过没有 */
+    async onDeal(G, p, t, n) { p.t.edged = 0; await this.flow(G, p, n); }, async onDamaged(G, p, n) { await this.flow(G, p, n); },
+    async flow(G, p, n) { if (CD.facOf(p) !== '战') return; p.t.edged = 1; if (!await G.yes(p, `发动「流锋」：摸 ${n} 张牌，变成刺势力？`, () => true)) return; await G.skill(p, '流锋', `摸 ${n} 张牌`); await G.draw(p, n); await G.turnTo(p, '刺'); }},
+  {id: 'shadeflow', n: '流影', tag: '势力技', fac: '刺', d: '刺势力技，每回合限一次，当你造成伤害后，你可以亮出牌堆顶的三张牌，选择一项：\n①获得其中一种类别的所有牌，并根据此类别变更势力（基本牌——战，锦囊牌——法，装备牌——射）；\n②获得所有牌，然后将角色牌翻面。\n将其余的牌置入弃牌堆。',
+    async onDeal(G, p, t, n) {
+      if (CD.facOf(p) !== '刺' || p.t.shade || !await G.yes(p, '发动「流影」：亮出牌堆顶的三张牌？', () => true)) return; p.t.shade = 1; if (!G.need(3)) return;
+      const cs = [G.top(), G.top(), G.top()], of = k => cs.filter(c => sort(c) === k), worth = l => l.reduce((a, c) => a + Math.max(0, G.val(p, c)), 0); await G.skill(p, '流影', '亮出' + cs.map(c => G.cn(c)).join('、')); await G.ev('open'); await G.ev('pool', {p, cs: cs.slice(), n: '流影'});
+      const l = Object.keys(TURN).filter(k => of(k).length), v = await G.choose(p, '「流影」：选择一项', [...l.map(k => [k, `${TURN[k][0]} ${of(k).length} 张，变成${TURN[k][1]}`]), ['all', `全部获得，${p.stun ? '翻回正面' : '翻面'}`]], () => {
+        const best = l.map(k => [worth(of(k)) + TURN[k][2], k]).sort((a, b) => b[0] - a[0])[0]; return worth(cs) + (p.stun ? 7 : p.v.myriad ? -8 : -5) > best[0] ? 'all' : best[1]; });
+      const got = v === 'all' ? cs : of(v); G.disc.push(...cs.filter(c => !got.includes(c))); G.log(`${G.nm(p)}获得${got.map(c => G.cn(c)).join('、')}`); for (const [i, c] of got.entries()) { G.give(p, c); await G.ev('take', {p, c, left: got.length - 1 - i}); } await G.ev('shut');
+      if (v === 'all') await G.turnOver(p); else await G.turnTo(p, TURN[v][1]); const e = p.sk.find(s => s.id === 'windedge'); if (e && !p.t.edged) await e.flow(G, p, n); }},
+  {id: 'lumen', n: '流辉', tag: '势力技', fac: '法', d: '法势力技，若你有手牌，你可以将所有手牌当任意一张普通锦囊牌使用。此牌结算结束后，若此牌造成过伤害，你将势力变更为刺，否则变更为辅。',
+    async clearAll(G, p, what, how, ai, poll) { // 所有手牌当【拨雾】用
+      const cs = p.hand.slice(); if (CD.facOf(p) !== '法' || !cs.length || !await G.ask(p, {t: 'yes', title: `${what}${how}，发动「流辉」：把 ${cs.length} 张手牌当【拨雾】使用？`, poll, none: false, ai: () => cs.length < 3 && ai()})) return;
+      await G.skill(p, '流辉', `${cs.length} 张手牌当【拨雾】`); return Object.assign(cs, {by: '流辉', after: () => G.turnTo(p, '辅')}); },
+    act: {why: () => NOCARD, can: (G, p) => CD.facOf(p) === '法' && p.hand.length > 0,
+      async run(G, p) {
+        const n = p.hand.length, all = wild(G, p), best = shine(G, p), k = await G.ask(p, {t: 'option', title: `「流辉」：把 ${n} 张手牌当哪种锦囊牌使用？`, opts: all.map(([k]) => [k, KINDS[k].n]), kinds: true, opt: true, none: null, ai: () => best ? best.k : null}); if (!k) return;
+        const sp = all.find(x => x[0] === k)[1], ts = sp.auto ? sp.list : await G.chooseTargets(p, {title: `「流辉」：把 ${n} 张手牌当【${KINDS[k].n}】，对谁使用？`, list: sp.list, min: 1, max: sp.max, opt: true, ai: () => best?.ts || []}); if (!ts.length) return;
+        await G.skill(p, '流辉', `${n} 张手牌当【${KINDS[k].n}】`, ts); const hurt = await G.merge(p, p.hand.slice(), k, ts, '流辉'); await G.turnTo(p, hurt ? '刺' : '辅'); },
+      ai: (G, p) => shine(G, p) && {score: 22}}},
+  {id: 'recast', n: '流矢', tag: '势力技', fac: '射', d: '射势力技，出牌阶段，你可以重铸一张装备牌，然后你可以获得一名其他角色装备区里的一张牌，最后将势力变更为辅。',
+    act: {why: () => '没有装备牌', can: (G, p) => CD.facOf(p) === '射' && gears(p).length > 0,
+      async run(G, p) {
+        const [c] = await G.chooseCards(p, {title: '「流矢」：重铸哪张装备牌？', list: gears(p), min: 1, max: 1, opt: true, ai: () => [spare(G, p)]}); if (!c) return; await G.skill(p, '流矢', `重铸${G.cn(c)}`); await G.take(p, c); G.disc.push(c); await G.draw(p, 1); if (!p.alive || G.over) return;
+        const own = new Map(any(G, p).flatMap(t => G.eqs(t).map(c => [c, t]))), l = [...own.keys()], [x] = await G.chooseCards(p, {title: '「流矢」：获得一名其他角色装备区里的一张牌？', list: l, by: l.map(c => own.get(c).n), min: 1, max: 1, opt: true, ai: () => loot(G, p).slice(0, 1)});
+        if (x) { const t = own.get(x); G.harm(p, t, .6); await G.skill(p, '流矢', `获得${t.n}的${G.cn(x)}`, [t]); if (!await G.spared(t, p, '流矢')) { await G.steal(p, t, x); await G.ev('move', {from: t, to: p, n: 1}); } } await G.turnTo(p, '辅'); },
+      ai(G, p) { const c = spare(G, p), x = loot(G, p)[0]; return 5.5 + (x ? CD.EQV[x.k] + 1.5 : 0) > G.val(p, c) + (p.hand.includes(c) ? 0 : 1) && {score: p.hand.includes(c) && p.eq[KINDS[c.k].slot] ? 91 : 83}; }}},
+  {id: 'starlit', n: '流光', tag: '势力技', fac: '辅', d: '辅势力技，当你成为其他角色使用牌的目标后，你可以摸两张牌并展示之，若这两张牌花色相同，你回复1点体力。然后将势力变更为射。',
+    async marked(G, p, src, k) {
+      if (CD.facOf(p) !== '辅' || !await G.yes(p, `你成为${src.n}的【${KINDS[k].n}】的目标，发动「流光」：摸两张牌并展示？`, () => true)) return; await G.skill(p, '流光', '摸两张牌并展示'); const cs = await G.draw(p, 2); if (cs.length < 2 || !p.alive || G.over) return;
+      G.log(`${G.nm(p)}展示${cs.map(c => G.cn(c)).join('、')}`); for (const c of cs) await G.ev('show', {p, c}); if (cs[0].s === cs[1].s) await G.heal(p, 1); await G.turnTo(p, '射'); }}
+]);
+
 for (const id of ['axu', 'ali', 'xiaying', 'shenxian', 'luoqi', 'baidu', 'fangyuan', 'songxiao', 'ruanxiang', 'guting']) H[id].sex = 'f';
 for (const id in H) H[id].sex = H[id].sex || 'm';
 /* 限定技用没用过、使命技到哪一步：ready 未用，live 用了且还在生效，spent 用完；doing 进行中，won 成功，lost 失败。别的技能返回空 */
 CD.skillState = (G, p, k) => k.once ? k.live && k.live(G, p) ? 'live' : p.v[k.once] ? 'spent' : 'ready' : k.quest ? p.v[k.quest] || 'doing' : null;
 CD.HEROES = H; CD.HERO_IDS = Object.keys(H).sort((a, b) => H[a].no - H[b].no);
-CD.FIT = {axu:{keeper:-5,guard:-2,snuff:-2,loner:-2},lugeng:{keeper:-4,guard:-1,snuff:-2,loner:-1},bixiang:{keeper:-1,guard:0,snuff:0,loner:1},ancheng:{keeper:17,guard:18,snuff:15,loner:5},tiange:{keeper:-12,guard:-3,snuff:-2,loner:-4},shenxian:{keeper:3,guard:3,snuff:5,loner:-3},ali:{keeper:-5,guard:-6,snuff:-5,loner:-1},jiazhen:{keeper:-1,guard:1,snuff:0,loner:-4},fangyuan:{keeper:7,guard:-2,snuff:0,loner:0},wuqiao:{keeper:-8,guard:-8,snuff:-7,loner:-1},ronghui:{keeper:29,guard:8,snuff:16,loner:4},jiugao:{keeper:1,guard:3,snuff:3,loner:0},yanguan:{keeper:20,guard:15,snuff:16,loner:8},luoqi:{keeper:-7,guard:-2,snuff:-2,loner:-4},songxiao:{keeper:5,guard:4,snuff:3,loner:5},ruanxiang:{keeper:-15,guard:-8,snuff:-9,loner:-2},lupiao:{keeper:12,guard:1,snuff:1,loner:1},xiaying:{keeper:-2,guard:1,snuff:2,loner:0},daiduo:{keeper:-1,guard:-3,snuff:0,loner:0},zhaisheng:{keeper:-8,guard:-3,snuff:-7,loner:0},cuidou:{keeper:-13,guard:-2,snuff:-4,loner:-3},jitong:{keeper:14,guard:0,snuff:2,loner:1},guying:{keeper:-3,guard:9,snuff:7,loner:-2},wenbo:{keeper:-6,guard:-2,snuff:-4,loner:0},guting:{keeper:-4,guard:5,snuff:-1,loner:-1},keyuan:{keeper:-5,guard:-3,snuff:-3,loner:-2},feizhan:{keeper:-13,guard:-4,snuff:-8,loner:-4},baidu:{keeper:-18,guard:-5,snuff:-8,loner:-4},wutie:{keeper:4,guard:-6,snuff:-7,loner:0},shigong:{keeper:5,guard:-1,snuff:-3,loner:1},leidatong:{keeper:2,guard:-4,snuff:1,loner:0},niudun:{keeper:-4,guard:-3,snuff:0,loner:-3},yindi:{keeper:-10,guard:-6,snuff:-6,loner:-3},yuexian:{keeper:4,guard:0,snuff:0,loner:3},miniang:{keeper:-13,guard:-5,snuff:-4,loner:-3},dengyidao:{keeper:10,guard:6,snuff:7,loner:5},lanshuai:{keeper:26,guard:7,snuff:7,loner:15}};
+CD.FIT = {axu:{keeper:-3,guard:-2,snuff:-2,loner:-3},lugeng:{keeper:-4,guard:-1,snuff:-1,loner:-1},bixiang:{keeper:1,guard:2,snuff:0,loner:0},ancheng:{keeper:19,guard:17,snuff:14,loner:3},tiange:{keeper:-12,guard:-4,snuff:-3,loner:-3},shenxian:{keeper:3,guard:0,snuff:1,loner:-3},ali:{keeper:-6,guard:-8,snuff:-7,loner:-2},jiazhen:{keeper:0,guard:-1,snuff:-1,loner:-4},fangyuan:{keeper:3,guard:-2,snuff:-2,loner:-1},wuqiao:{keeper:-9,guard:-5,snuff:-9,loner:-1},ronghui:{keeper:29,guard:9,snuff:16,loner:4},jiugao:{keeper:1,guard:7,snuff:4,loner:-1},yanguan:{keeper:21,guard:16,snuff:16,loner:7},luoqi:{keeper:-9,guard:-3,snuff:-3,loner:-3},songxiao:{keeper:6,guard:3,snuff:2,loner:4},ruanxiang:{keeper:-16,guard:-6,snuff:-9,loner:-3},lupiao:{keeper:8,guard:-1,snuff:-1,loner:1},xiaying:{keeper:-1,guard:0,snuff:2,loner:-1},daiduo:{keeper:1,guard:-4,snuff:-2,loner:-2},zhaisheng:{keeper:-8,guard:-3,snuff:-5,loner:-1},cuidou:{keeper:-12,guard:-3,snuff:-4,loner:-3},jitong:{keeper:9,guard:-1,snuff:2,loner:2},guying:{keeper:-5,guard:8,snuff:6,loner:-3},wenbo:{keeper:-7,guard:-3,snuff:-4,loner:-2},guting:{keeper:-5,guard:3,snuff:1,loner:-2},keyuan:{keeper:-8,guard:-1,snuff:-3,loner:-2},feizhan:{keeper:-14,guard:-7,snuff:-7,loner:-4},baidu:{keeper:-18,guard:-7,snuff:-7,loner:-4},wutie:{keeper:4,guard:-5,snuff:-6,loner:-2},shigong:{keeper:9,guard:-2,snuff:-3,loner:1},leidatong:{keeper:1,guard:-4,snuff:0,loner:-1},niudun:{keeper:-6,guard:-2,snuff:0,loner:-3},yindi:{keeper:-16,guard:-4,snuff:-5,loner:-3},yuexian:{keeper:4,guard:-1,snuff:-1,loner:5},miniang:{keeper:-10,guard:-5,snuff:-5,loner:-3},dengyidao:{keeper:8,guard:5,snuff:7,loner:5},lanshuai:{keeper:22,guard:8,snuff:6,loner:15},wuyang:{keeper:26,guard:7,snuff:11,loner:14}};
 CD.FAC = {法: '#3a72d8', 刺: '#8a4fd6', 战: '#c8432a', 射: '#c98a14', 辅: '#23936a', 坦: '#64727c'};
 if (typeof module !== 'undefined') module.exports = CD;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -179,6 +179,7 @@ const SIG = {
   ronghui: ['拳场抱拳', s => s.slap(0, 1, 1400).thud(.02, .8).slap(.2, .7, 1700).ring(.36, 660, GONG, .6, .5)],
   jiazhen: ['戏台水袖', s => s.noise(0, .32, .7, 900, 2600, {a: .12}).ring(.3, 900, WOOD, .9).ring(.42, 900, WOOD, .7).noise(.5, .3, .5, 2400, 800, {a: .1})],
   cuidou: ['豆子爆锅', s => { for (let i = 0; i < 14; i++) s.noise(s.r() * .6, .012, .8, 1800 + s.r() * 2600, undefined, {q: 2, a: .001}); s.ring(0, 460, IRON, .5, .4); }],
+  wuyang: ['剪刀木槌', s => s.ring(0, 2600, IRON, .45, .3).ring(.09, 2900, IRON, .4, .3).ring(.24, 620, WOOD, 1).ring(.4, 780, WOOD, .8).ring(.56, 900, CLAY, .7, .7)],
   guying: ['山谷回声', s => { for (let i = 0; i < 4; i++) s.tone(i * .19, N[12], .15, .7 / (1 + i * 1.1), {f1: N[14], h: [1, .2], a: .02}); }]
 };
 /* 六种职业的音色 */
