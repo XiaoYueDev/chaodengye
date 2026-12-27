@@ -2,7 +2,7 @@
    不碰网络：conn 是任何带 send(对象) 的东西，index.js 接 WebSocket，测试里接假的 */
 require('../js/engine.js'); require('../js/heroes.js'); require('../js/think.js'); require('../js/why.js'); const CD = require('../js/net.js'), {randomInt, randomBytes} = require('crypto');
 CD.THINK.ms = 500; // 困难档每步最多想多久。几个房间共用一个线程，想的时候会不断让出来
-const GRACE = 1500, AWAY = 10000, EMPTY = 5 * 60000; // 网络来回的宽限；掉线多久后由电脑接手；没人在线多久后关房间
+const GRACE = 1500, AWAY = 10000, STAY = 60000, EMPTY = 5 * 60000; // 网络来回的宽限；掉线多久后由电脑接手；等候室里掉线多久后让出位子；没人在线多久后关房间
 const rand = () => randomInt(2 ** 32) / 2 ** 32, sleep = ms => new Promise(r => setTimeout(r, ms));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const cleanName = s => [...String(s ?? '').replace(/[<>&"'`\p{C}]/gu, '').trim()].slice(0, 8).join('');
@@ -25,9 +25,11 @@ class Room {
   }
   drop(m, conn) { // 断线
     if (m.conn !== conn) return; m.conn = null; m.gone = Date.now(); this.lobby();
-    if (this.state === 'lobby') setTimeout(() => { if (this.state === 'lobby' && !m.conn && this.men.includes(m)) this.leave(m); }, this.ms(60000)).unref?.();
+    if (this.state === 'lobby') this.linger(m);
     const w = this.wait; if (w?.m === m) this.arm(w, Math.min(w.till - Date.now(), this.ms(AWAY)), true); this.watch();
   }
+  /* 等候室里掉线的，位子留到断线满 STAY；刷新网页也会断一两秒，不能马上请走 */
+  linger(m) { const at = m.gone; setTimeout(() => { if (this.state === 'lobby' && !m.conn && m.gone === at && this.men.includes(m)) this.leave(m); }, Math.max(0, this.ms(STAY) - (Date.now() - at))).unref?.(); }
   leave(m) { // 主动离开，座位交给电脑
     this.men = this.men.filter(x => x !== m); if (this.host === m) this.host = this.men.find(x => x.conn) || this.men[0] || null; m.conn = null; m.left = true;
     if (this.state === 'draft') this.pickLate([m]); if (this.wait?.m === m) this.wait.end(this.bot(this.wait.r)); this.lobby(); if (!this.men.length) this.close(); else this.watch();
@@ -68,7 +70,7 @@ class Room {
     this.state = 'play'; const D = this.D, G = this.G = new CD.Game({roles: D.roles, heroes: D.heroes, human: this.men.map(m => m.seat), hard: this.hard, why: true, rand}); this.logs = []; this.beat = CD.beat();
     G.io = {ask: (p, r) => this.ask(p, r), ev: e => this.ev(e), log: (s, c, l) => { this.logs.push(l); } /* 这里没有决策依据，那些只留在 G.logs 里 */};
     this.lobby(); for (const m of this.men) this.open(m); await G.run(); if (this.closed) return;
-    this.G = null; this.state = 'lobby'; for (const m of this.men.slice()) { m.seat = -1; m.auto = false; if (!m.conn) this.leave(m); } if (!this.closed) this.lobby();
+    this.G = null; this.state = 'lobby'; for (const m of this.men.slice()) { m.seat = -1; m.auto = false; if (!m.conn) { if (Date.now() - m.gone >= this.ms(STAY)) this.leave(m); else this.linger(m); } } if (!this.closed) this.lobby();
   }
   /* 把整局的当前样子发给一个人：开局时、断线回来时 */
   open(m) { const G = this.G; m.sent = {}; m.log = this.logs.length; this.send(m, {k: 'play', seat: m.seat, heroes: G.ps.map(p => p.h.id), names: this.names(), logs: this.logs.slice(-400), v: CD.diff(m.sent, CD.view(G, m.seat))}); const w = this.wait; if (w?.m === m) this.sendAsk(w); else if (w) this.send(m, {k: 'pend', on: true}); }

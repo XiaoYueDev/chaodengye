@@ -46,5 +46,10 @@ class Fake {
     const t = Date.now(); while (R.state !== 'lobby' && !R.closed && Date.now() - t < 60000) await new Promise(r => setTimeout(r, 5)); if (R.state !== 'lobby') bad.push(`第 ${g} 局卡住：${R.state} ${JSON.stringify(R.wait && {t: R.wait.r.t, title: R.wait.r.title})}`);
     const w = F.find(f => f.over); if (w) sum[w.over.side] = (sum[w.over.side] || 0) + 1; sum.询问 = (sum.询问 || 0) + F.reduce((a, f) => a + f.asks, 0); sum.断线 = (sum.断线 || 0) + F.reduce((a, f) => a + (f.drops || 0), 0); R.close(); };
   for (let i = 0; i < N; i += 10) await Promise.all(Array.from({length: Math.min(10, N - i)}, (_, j) => one(i + j)));
+  /* 打完那一刻正好在刷新网页：位子还在，能回来；掉线早就超过 60 秒的才请走，一直不回来的到时间也请走 */
+  { const run = CD.Game.prototype.run, zz = ms => new Promise(r => setTimeout(r, ms)); let end; CD.Game.prototype.run = () => new Promise(r => { end = r; });
+    const R = new Room('E', {size: 5, rate: .005}), F = [0, 1, 2, 3].map(i => new Fake(R, '玩家' + i, {})); for (const f of F) { f.check = () => {}; f.man = R.join(f.name, f.plug()).man; } R.start(F[0].man); for (let i = 0; i < 200 && !end; i++) await zz(5);
+    const off = f => { const c = f.conn; f.conn = null; R.drop(f.man, c); }; off(F[1]); off(F[2]); off(F[3]); F[2].man.gone -= 1000; end(); await zz(5);
+    if (R.state !== 'lobby' || !R.men.includes(F[1].man) || R.men.includes(F[2].man)) bad.push('打完时刚断线的人被请走了，或者早就掉线的没请走'); if (R.back(F[1].token, F[1].plug()).err) bad.push('打完时刷新网页，回不到房间'); await zz(400); if (!R.men.includes(F[1].man) || R.men.includes(F[3].man)) bad.push('回来的人又被请走了，或者一直不回来的没让出位子'); R.close(); CD.Game.prototype.run = run; }
   const kinds = {}; for (const b of bad) kinds[b] = (kinds[b] || 0) + 1; console.log(`${N} 局`, sum, '问题', bad.length); Object.entries(kinds).slice(0, 8).forEach(([k, n]) => console.log(n, '次', k)); process.exit(bad.length ? 1 : 0);
 })();
