@@ -499,8 +499,8 @@ const FUSANG = {id: 'fusang', n: '扶桑', tag: '宗族技', d: '宗族技，出
       const l = kin(G, p).filter(q => q !== p && reach(G, q).length); if (!p.hand.length || !l.length) return;
       /* 电脑：交给不是敌人的同族，而且其打得到自己的敌人；牌不能太贵 */
       const prize = q => G.foes(p, reach(G, q).filter(t => t !== p && G.soft(q, t)))[0], low = G.cheap(p, p.hand)[0];
-      const q = await G.chooseTarget(p, '「扶桑」：把一张手牌交给哪名同族角色，视为其使用一张【突袭】？目标由你指定。', l, l => l.filter(q => G.att(p, q) < .8 && prize(q) && G.val(p, low) < (G.att(p, q) <= -.8 ? 6 : 4.3)).sort((a, b) => G.att(p, a) - G.att(p, b))[0], true); if (!q) return;
-      const [c] = await G.chooseCards(p, {title: `「扶桑」：把哪张手牌交给${q.n}？`, list: p.hand, min: 1, ai: () => [low]}); await G.skill(p, '扶桑', `交给${q.n}一张手牌`, [q]); if (await G.spared(q, p, '扶桑')) return; await G.steal(q, p, c); await G.ev('move', {from: p, to: q, n: 1});
+      const got = await G.chooseGive(p, {title: '「扶桑」：把一张手牌交给一名同族角色，视为其使用一张【突袭】？目标由你指定。', list: p.hand, to: l, opt: true, ai: () => { const q = l.filter(q => G.att(p, q) < .8 && prize(q) && G.val(p, low) < (G.att(p, q) <= -.8 ? 6 : 4.3)).sort((a, b) => G.att(p, a) - G.att(p, b))[0]; return q && [low, q]; }}); if (!got) return;
+      const [c, q] = got; await G.skill(p, '扶桑', `交给${q.n}一张手牌`, [q]); if (await G.spared(q, p, '扶桑')) return; await G.steal(q, p, c); await G.ev('move', {from: p, to: q, n: 1});
       const a = reach(G, q), t = a.length && await G.chooseTarget(p, `「扶桑」：视为${q.n}对谁使用【突袭】？`, a, l => prize(q) || l.slice().sort((a, b) => G.att(p, b) - G.att(p, a))[0]); if (!t) return; G.log(`${G.nm(q)}视为对${G.nm(t)}使用【突袭】`); await G.attack(q, [t], {by: p});
     },
     async aimed(G, p, src) {
