@@ -326,16 +326,16 @@ const GUESS = [['b', '基本牌'], ['t', '锦囊牌'], ['e', '装备牌']], dry 
 add('lupiao', '芦漂', '打水漂的姑娘', '法', '032', 3, '一、二、三……你数到几了？', [
   {id: 'drift', n: '凝泪', tag: '触发', d: '当一名角色的【困雾】判定结果为♥或【断炊】判定结果为♣时，你可以将该延时锦囊牌移至另一名角色的判定区里，然后摸一张牌。',
     async seePass(G, p, q, c, k) { const l = G.alive().filter(t => t !== q && !t.judge.some(j => jk(j) === k)); if (!l.length) return;
-      const t = await G.chooseTarget(p, `「凝泪」：把${q === p ? '你' : q.n}的【${KINDS[k].n}】移到谁的判定区？你摸一张牌。`, l, l => G.foes(p, l)[0], true); if (!t || await G.spared(t, p, '凝泪')) return; t.judge.push({c, k}); await G.skill(p, '凝泪', `把【${KINDS[k].n}】移到${t.n}的判定区`, [t]); G.harm(p, t, .7); await G.ev('mark', {p: t}); await G.draw(p, 1); return true; }},
+      const t = await G.chooseTarget(p, `「凝泪」：把${q === p ? '你' : q.n}的【${KINDS[k].n}】移到谁的判定区？你摸一张牌。`, l, l => { const f = G.foes(p, l); return f.find(t => !G.moot(t, k)) || f[0]; }, true); if (!t || await G.spared(t, p, '凝泪')) return; t.judge.push({c, k}); await G.skill(p, '凝泪', `把【${KINDS[k].n}】移到${t.n}的判定区`, [t]); G.harm(p, t, .7); await G.ev('mark', {p: t}); await G.draw(p, 1); return true; }},
   {id: 'riddle', n: '泪如', tag: '主动', d: '出牌阶段限一次，你可以从牌堆底摸一张牌，然后将一张手牌背面向上置于桌面上，令一名判定区里没有【困雾】和【断炊】的其他角色猜测此牌的颜色和类别，然后展示此牌。若其猜对：\n①零项：你将此牌当【困雾】对其使用。\n②一项：你将此牌当无距离限制的【断炊】对其使用。\n③两项：其获得此牌。',
     act: {why: (G, p) => p.t.riddle ? USED : '其他人的判定区里都有【困雾】或【断炊】', can: (G, p) => !p.t.riddle && any(G, p).some(dry),
       async run(G, p) { p.t.riddle = 1; await G.skill(p, '泪如', '从牌堆底摸一张牌'); await G.draw(p, 1, false, true); if (!p.alive || G.over || !p.hand.length) return;
-        const rare = c => G.val(p, c) + (KINDS[c.k].type === 'b' ? 1.5 : 0) - (c.k === 'poison' ? 9 : 0), l = any(G, p).filter(dry), got = await G.chooseGive(p, {title: '「泪如」：扣下一张手牌，让谁来猜？', list: p.hand, to: l, say: '扣下#，让@猜。', ai: () => [p.hand.slice().sort((a, b) => rare(a) - rare(b))[0], G.foes(p, l)[0] || l[0]]}); if (!got) return;
+        const rare = c => G.val(p, c) + (KINDS[c.k].type === 'b' ? 1.5 : 0) - (c.k === 'poison' ? 9 : 0), l = any(G, p).filter(dry), got = await G.chooseGive(p, {title: '「泪如」：扣下一张手牌，让谁来猜？', list: p.hand, to: l, say: '扣下#，让@猜。', ai: () => [p.hand.slice().sort((a, b) => rare(a) - rare(b))[0], (f => f.find(t => !G.moot(t)) || f[0])(G.foes(p, l)) || l[0]]}); if (!got) return;
         const [c, t] = got; await G.skill(p, '泪如', `扣下一张手牌，让${t.n}猜`, [t]); if (await G.spared(t, p, '泪如')) return; await G.take(p, c, true);
         const g = await G.choose(t, `${p.n}的「泪如」：猜扣下的牌是什么颜色、什么类别`, ['红', '黑'].flatMap((x, i) => GUESS.map(([k, n]) => [i + k, `${x}色${n}`])), () => { return (G.R() < .5 ? 0 : 1) + 'b'; });
         const n = (g[0] === (red(c) ? '0' : '1')) + (g[1] === GUESS.find(([k]) => k === (KINDS[c.k].type === 'd' ? 't' : KINDS[c.k].type))[0]); G.log(`${G.nm(t)}猜${g[0] === '0' ? '红' : '黑'}色${GUESS.find(([k]) => k === g[1])[1]}，扣下的是${G.cn(c)}，猜对${['零', '一', '两'][n]}项`); await G.ev('show', {p, c});
         if (n === 2) { G.give(t, c); G.log(`${G.nm(t)}获得${G.cn(c)}`); await G.ev('move', {from: p, to: t, n: 1}); } else await G.use(p, c, [t], {as: n ? 'famine' : 'fog', far: true}); },
-      ai: (G, p) => G.foes(p, any(G, p).filter(dry)).length && {score: 72}}}
+      ai: (G, p) => G.foes(p, any(G, p).filter(t => dry(t) && !G.moot(t))).length && {score: 72}}}
 ], {sex: 'f'});
 
 add('daiduo', '戴舵', '两面舵手', '法', '034', 4, '潮变了，我也该变了。', [
@@ -583,28 +583,30 @@ add('lanshuai', '蓝甩', '甩鱼娘', '法', '056', 3, '接不住？那就挨�
 ], {sex: 'f', clan: '扶桑'});
 
 /* 伍样：势力在五种之间变来变去，每种势力只有一个技能生效。TURN 是「流影」按类别变成什么势力，第三项是电脑多喜欢变过去 */
-const FIVE = ['战', '刺', '法', '射', '辅'], TURN = {b: ['基本牌', '战', 2.5], t: ['锦囊牌', '法', 0], e: ['装备牌', '射', 1]}, sort = c => ({b: 'b', e: 'e'})[KINDS[c.k].type] || 't';
+const FIVE = ['战', '刺', '法', '射', '辅'], TURN = {b: ['基本牌', '战'], t: ['锦囊牌', '法'], e: ['装备牌', '射']}, sort = c => ({b: 'b', e: 'e'})[KINDS[c.k].type] || 't';
+/* 电脑打伍样：射、辅两个势力只会互相变，进去就出不来，也不靠伤害摸牌。前三轮留在战、刺、法里靠伤害摸牌；从第四轮起，或只剩 2 点体力以下，才往射、辅走 */
+const settle = (G, p) => p.hp <= 2 || G.round >= 4;
 const gears = p => p.hand.filter(c => sort(c) === 'e'); // 重铸只能用手牌
 /* 「流矢」：最不心疼的一张装备，和敌人身上最想拿的装备 */
 const spare = (G, p) => gears(p).map(c => [G.val(p, c), c]).sort((a, b) => a[0] - b[0])[0][1];
 const loot = (G, p) => G.foes(p, any(G, p)).flatMap(t => G.eqs(t)).sort((a, b) => CD.EQV[b.k] - CD.EQV[a.k]);
 /* 「流辉」：现在有目标可选的普通锦囊牌，[代号, 能选谁]。【拨雾】在别人用锦囊时才问 */
 const wild = (G, p) => Object.keys(KINDS).filter(k => KINDS[k].type === 't' && k !== 'clear').map(k => [k, G.spec(p, p.hand[0], k)]).filter(x => x[1].list.length);
-/* 电脑拿所有手牌换哪种锦囊最划算，不划算就返回空。反正要弃的牌不算成本，变成辅还能多摸牌，所以加 4 */
+/* 电脑拿所有手牌换哪种锦囊最划算，不划算就返回空。反正要弃的牌不算成本。能造成伤害的变成刺，加 6；其他的变成辅，加 4，前期反而减 2 */
 function shine(G, p) {
-  if (!p.hand.length) return null; const bad = p.hand.filter(c => c.k === 'poison').length; if (bad && bad >= p.hp) return null; let best = null; const put = (v, k, ts) => { if (!best || v > best.v) best = {v, k, ts}; }, sway = l => l.reduce((a, t) => a + Math.max(-2, Math.min(2, G.att(p, t))), 0);
+  if (!p.hand.length) return null; const bad = p.hand.filter(c => c.k === 'poison').length; if (bad && bad >= p.hp) return null; let best = null; const put = (v, k, ts) => { v += /^(din|tide|duel)$/.test(k) ? 6 : settle(G, p) ? 4 : -2; if (!best || v > best.v) best = {v, k, ts}; }, sway = l => l.reduce((a, t) => a + Math.max(-2, Math.min(2, G.att(p, t))), 0);
   for (const [k, sp] of wild(G, p)) { const f = sp.auto ? [] : G.foes(p, sp.list), t = f[0];
     if (k === 'dig') put(9, k, sp.list); else if (k === 'market') put(4, k, sp.list); else if (/^(din|tide)$/.test(k)) put(sway(sp.list.filter(t => t.eq.a?.k !== 'cape')) * 2.2, k, sp.list); else if (k === 'lantern') put(-sway(sp.list.filter(t => t !== p)) * 2 + (p.hp < p.max ? p.hp < 3 ? 6 : 3 : 0), k, sp.list);
     else if (k === 'salve') { if (p.hp < p.max) put(p.hp < 3 ? 9.5 : 4, k, [p]); } else if (k === 'snatch') { const x = f.find(t => G.cards(t).length); if (x) put(8.5, k, [x]); } else if (k === 'toss') { const x = f.find(t => G.cards(t).length); if (x) put(5, k, [x]); }
     else if (k === 'duel') { const x = f.find(t => !t.veil && t.hand.length < 2); if (x) put(x.hp + x.shield < 2 ? 13 : 6.5, k, [x]); } }
-  const cost = G.cheap(p, p.hand).slice(-Math.max(1, G.handLimit(p))).reduce((a, c) => a + Math.max(1, G.val(p, c)), 0); return best && best.v + 4 > cost ? best : null;
+  const cost = G.cheap(p, p.hand).slice(-Math.max(1, G.handLimit(p))).reduce((a, c) => a + Math.max(1, G.val(p, c)), 0); return best && best.v > cost ? best : null;
 }
 add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行？', [
   {id: 'myriad', n: '万象', tag: '限定技', once: 'myriad', d: '限定技，其他角色的回合开始时，你可以复原你的角色牌，然后将势力变更为任意一个其他势力。',
     badge: p => ['势力', CD.facOf(p)], turned(G, p) { p.r.hush = 0; },
     async seeStart(G, p, q) {
       if (q === p || p.v.myriad || p.r.hush) return; const now = CD.facOf(p), v = await G.choose(p, `「万象」：复原角色牌并变更势力？你现在是${now}势力。（${q.n}的回合开始）`, [...FIVE.filter(f => f !== now).map(f => [f, '变成' + f]), ['no', '本轮不再问']], () => {
-        const stuck = now === '射' && !gears(p).length || now === '法' && p.hand.length > 3; return p.stun || p.hp <= 1 && now !== '辅' || G.round > 1 && stuck ? now === '辅' ? '战' : '辅' : null; }, true);
+        if (!settle(G, p)) return p.stun ? now === '法' ? '战' : '法' : null; if (now === '辅') return p.stun ? '战' : null; return p.stun || p.hp <= 1 || now === '射' && !gears(p).length ? '辅' : null; }, true);
       if (v === 'no') p.r.hush = 1; if (!v || v === 'no') return; p.v.myriad = 1; await G.skill(p, '万象', `复原角色牌，变成${v}势力`);
       if (p.link) { p.link = false; await G.ev('mark', {p}); } if (p.stun) await G.turnOver(p); await G.turnTo(p, v); }},
   {id: 'windedge', n: '流锋', tag: '势力技', fac: '战', d: '战势力技，当你造成或受到伤害后，你可以摸X张牌，然后将势力变更为刺（X为此次伤害值）。',
@@ -616,12 +618,13 @@ add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行�
       if (CD.facOf(p) !== '刺' || p.t.edged || p.t.shade || !await G.yes(p, '发动「流影」：亮出牌堆顶的三张牌？', () => true)) return; p.t.shade = 1; if (!G.need(3)) return;
       const cs = [G.top(), G.top(), G.top()], of = k => cs.filter(c => sort(c) === k), worth = l => l.reduce((a, c) => a + Math.max(0, G.val(p, c)), 0); await G.skill(p, '流影', '亮出' + cs.map(c => G.cn(c)).join('、')); await G.ev('open'); await G.ev('pool', {p, cs: cs.slice(), n: '流影'});
       const l = Object.keys(TURN).filter(k => of(k).length), v = await G.choose(p, '「流影」：选择一项', [...l.map(k => [k, `${TURN[k][0]} ${of(k).length} 张，变成${TURN[k][1]}`]), ['all', `全部获得，${p.stun ? '翻回正面' : '翻面'}`]], () => {
-        const best = l.map(k => [worth(of(k)) + TURN[k][2], k]).sort((a, b) => b[0] - a[0])[0]; return worth(cs) + (p.stun ? 7 : p.v.myriad ? -8 : -5) > best[0] ? 'all' : best[1]; });
+        const late = settle(G, p), add = {b: 2.5, t: late ? 0 : 2, e: late ? 1 : -4}, best = l.map(k => [worth(of(k)) + add[k], k]).sort((a, b) => b[0] - a[0])[0];
+        G.hint(late ? '该守了：可以进射、辅，也舍得翻面全拿' : '前期留在战、刺、法里打伤害，少拿装备牌'); return worth(cs) + (p.stun ? 7 : !late ? -8 : p.v.myriad ? -3 : 1) > best[0] ? 'all' : best[1]; });
       const got = v === 'all' ? cs : of(v); G.disc.push(...cs.filter(c => !got.includes(c))); G.log(`${G.nm(p)}获得${got.map(c => G.cn(c)).join('、')}`); for (const [i, c] of got.entries()) { G.give(p, c); await G.ev('take', {p, c, left: got.length - 1 - i}); } await G.ev('shut');
       if (v === 'all') await G.turnOver(p); else await G.turnTo(p, TURN[v][1]); }},
   {id: 'lumen', n: '流辉', tag: '势力技', fac: '法', d: '法势力技，若你有手牌，你可以将所有手牌当任意一张普通锦囊牌使用。此牌结算结束后，若此牌造成过伤害，你将势力变更为刺，否则变更为辅。',
     async clearAll(G, p, what, how, ai, poll) { // 所有手牌当【拨雾】用
-      const cs = p.hand.slice(); if (CD.facOf(p) !== '法' || !cs.length || !await G.ask(p, {t: 'yes', title: `${what}${how}，发动「流辉」：把 ${cs.length} 张手牌当【拨雾】使用？`, poll, none: false, ai: () => cs.length < 3 && ai()})) return;
+      const cs = p.hand.slice(); if (CD.facOf(p) !== '法' || !cs.length || !await G.ask(p, {t: 'yes', title: `${what}${how}，发动「流辉」：把 ${cs.length} 张手牌当【拨雾】使用？`, poll, none: false, ai: () => settle(G, p) && cs.length < 3 && ai()})) return;
       await G.skill(p, '流辉', `${cs.length} 张手牌当【拨雾】`); return Object.assign(cs, {by: '流辉', after: () => G.turnTo(p, '辅')}); },
     act: {why: () => NOCARD, can: (G, p) => CD.facOf(p) === '法' && p.hand.length > 0,
       async run(G, p) {

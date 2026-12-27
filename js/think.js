@@ -49,7 +49,7 @@ function options(G, p) {
   const out = [], seen = new Set(), ids = l => (l || []).map(x => x.id ?? x.i).join(), add = a => { const k = a.end ? 'end' : `${a.skill || a.card.id}|${ids(a.cards)}|${ids(a.targets)}`; if (!seen.has(k)) { seen.add(k); out.push(a); } };
   add(G.aiPlay(p)); add({end: true}); const rank = l => l.slice().sort((a, b) => G.att(p, b) - G.att(p, a)), some = l => { const r = rank(l); return r.length > 3 ? [...r.slice(0, 3), r[r.length - 1]] : r; }, kinds = new Set();
   for (const c of G.cheap(p, p.hand)) {
-    if (!G.usable(p, c)) continue; const k = G.kind(p, c), sp = G.spec(p, c, k), key = k + (c.nat || '') + (k === 'hit' ? CD.red(c) : ''); if (kinds.has(key)) continue; kinds.add(key);
+    if (!G.usable(p, c)) continue; const k = G.kind(p, c), sp = G.spec(p, c, k), key = k + (c.nat || '') + (k === 'hit' ? CD.red(c) : ''); if (kinds.has(key)) continue; kinds.add(key); if (/^(fog|famine|storm)$/.test(k)) sp.list = sp.list.filter(t => !G.moot(t, k)); if (k === 'storm' && !sp.list.length) continue;
     if (sp.auto || k === 'cable') add({card: c, targets: []}); if (sp.auto) continue; for (const t of some(sp.list)) add({card: c, targets: [t]});
     if (sp.max > 1) { const l = G.foes(p, sp.list).slice(0, sp.max); if (l.length > 1) add({card: c, targets: l}); }
   }

@@ -640,6 +640,8 @@ class Game {
     if (this.trace) this.hint(!pal && !foe ? `${CD.regard(t, a)}，不去拦` : `${t === q ? '这牌冲着自己来' : CD.regard(t, a)}，影响约合 ${n.toFixed(1)} 点体力，留着【拨雾】值 ${keep.toFixed(2)}，${go ? '值得出' : (on ? gain : -gain) >= 0 ? '不用拦' : '先留着'}`);
     return go;
   }
+  /* 延时锦囊放到 t 那里白费：t 跳过判定阶段，或本来就不出牌还放【困雾】 */
+  moot(t, k) { return !!this.any(t, 'noJudge') || k === 'fog' && !!this.any(t, 'noPlay'); }
   /* 独行者看两边的强弱：1 是只剩熄灯客强，-1 是只剩护灯一方强。按猜的身份算人、体力、手牌 */
   tilt(p) { const G = this.guess(p), pow = q => 1.5 + q.hp + q.shield + q.hand.length * .4 + this.eqs(q).length * .4; let a = 0, b = 0; for (const q of this.others(p)) { const w = pow(q); if (q.role === 'keeper') b += w; else { a += w * G[q.i][0]; b += w * G[q.i][1]; } } return (a - b) / (a + b); }
   /* 正数是敌人，负数是同伴 */
@@ -674,11 +676,11 @@ class Game {
     for (const c of only || p.hand) {
       if (!this.usable(p, c)) continue; const k = this.kind(p, c), K = CD.KINDS[k], sp = this.spec(p, c, k), f = sp.auto ? [] : this.foes(p, sp.list), one = f[0], b = this.any(p, 'orderBonus', c) || 0, go = (s, t) => add(s + b, {card: c, targets: t || []});
       if (K.type === 'e') { const o = p.eq[K.slot]; if (this.any(p, 'noEquip', c)) continue; if (!o || EQV[k] > EQV[o.k] || this.any(p, 'loveEq', c)) go(90); }
-      else if (k === 'storm') { const n = this.others(p).slice(0, 3); if (n.filter(t => this.att(p, t) >= .8).length >= 2) go(8); }
+      else if (k === 'storm') { const l = this.others(p).slice(0, 3), i = l.findIndex(t => this.moot(t, k)), n = i < 0 ? l : l.slice(0, i); /* 传到跳过判定的人那里就停住了 */ if (!this.moot(p, k) && n.filter(t => this.att(p, t) >= .8).length >= 2) go(8); }
       else if (k === 'dig' || k === 'market') go(95);
       else if (k === 'soup') go(p.hp <= 2 ? 88 : 12);
-      else if (k === 'snatch' || k === 'toss') { const pal = sp.list.find(t => this.att(p, t) <= -.8 && t.judge.some(j => jk(j) !== 'storm')), e = f.find(t => this.cards(t).length); if (pal) go(87, [pal]); else if (e) go(k === 'snatch' ? 86 : 84, [e]); }
-      else if (k === 'fog' || k === 'famine') { const t = f.slice().sort((a, b) => k === 'fog' ? b.hand.length - a.hand.length : a.hand.length - b.hand.length)[0]; if (t) go(k === 'fog' ? 70 : 69, [t]); }
+      else if (k === 'snatch' || k === 'toss') { const pal = sp.list.find(t => this.att(p, t) <= -.8 && t.judge.some(j => jk(j) !== 'storm' && !this.moot(t, jk(j)))), e = f.find(t => this.cards(t).length); if (pal) go(87, [pal]); else if (e) go(k === 'snatch' ? 86 : 84, [e]); }
+      else if (k === 'fog' || k === 'famine') { const t = f.filter(t => !this.moot(t, k)).sort((a, b) => k === 'fog' ? b.hand.length - a.hand.length : a.hand.length - b.hand.length)[0]; if (t) go(k === 'fog' ? 70 : 69, [t]); }
       else if (k === 'duel') { const h = p.hand.filter(x => this.kind(p, x) === 'hit').length, t = f.filter(t => !t.veil && (t.hand.length <= 2 || h >= 2))[0]; if (t) go(50, [t]); }
       else if (k === 'blaze') { const l = f.filter(t => !t.veil); if (l[0] && p.hand.length >= 3) go(48, [l.find(t => t.eq.a?.k === 'cape') || l[0]]); }
       else if (k === 'borrow') { const t = f.find(t => this.others(t).some(x => x !== p && this.inR(t, x))); if (t) go(85, [t]); }
