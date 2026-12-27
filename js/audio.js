@@ -42,10 +42,11 @@ function fetchSong(k) { let p = getting.get(k); if (!p) { p = bytes(k).then(b =>
 function hush() { if (!cur) return; const {k, s, g, at, d} = cur, t = now(); spot[k] = (t - at) % d; cur = null; g.gain.setTargetAtTime(0, t, .35); s.onended = () => g.disconnect(); s.stop(t + 2); }
 function sing() {
   if (!ac || held) return; W.tide.gain.setTargetAtTime(tideV(), now(), .4); if (!tune) { hush(); return; } if (cur && cur.k === tune || !on || !vol.music) return; const k = tune;
-  fetchSong(k).then(b => { if (held || tune !== k || cur && cur.k === k) return; hush(); const s = ac.createBufferSource(), g = ac.createGain(), t = now(), from = spot[k] || 0; s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(1, t, from ? .5 : .05); s.connect(g); g.connect(W.song); s.start(t, from); cur = {k, s, g, at: t - from, d: b.duration}; sad.delete(k); W.tide.gain.setTargetAtTime(0, t, .4); })
+  fetchSong(k).then(b => { if (held || tune !== k || cur && cur.k === k) return; hush(); const s = ac.createBufferSource(), g = ac.createGain(), t = now(), from = spot[k] || 0; s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(1, t, from ? .5 : .05); s.connect(g); g.connect(W.song); s.start(t, from); cur = {k, s, g, at: t - from, d: b.duration}; sad.delete(k); W.tide.gain.setTargetAtTime(0, t, .4); if (k === 'main') bytes('heroes').catch(() => {}); /* 下一首先取好，点开始不用等 */ })
     .catch(() => { if (tune === k) hush(); sad.add(k); W.tide.gain.setTargetAtTime(tideV(), now(), .4); });
 }
-function song(k) { if (k === tune) return; tune = k; sad.delete(k); sing(); }
+/* from：不接着上次，改从第几秒唱起 */
+function song(k, from) { if (from != null) { if (cur && cur.k === k) hush(); spot[k] = from; if (k === tune) sing(); } if (k === tune) return; tune = k; sad.delete(k); sing(); }
 /* 人物展览用：again 从头放；at 放到第几秒（没在放是 null）；hold 停住，松开后接着放；quiet 这首歌现在出不了声 */
 function again(k) { if (cur && cur.k === k) hush(); spot[k] = 0; if (k === tune) sing(); else song(k); }
 const at = k => cur && cur.k === k ? Math.max(0, now() - cur.at) % cur.d : null, quiet = k => !ac || !on || !vol.music || sad.has(k);
