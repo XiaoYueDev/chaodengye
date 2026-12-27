@@ -10,7 +10,7 @@ const OPEN = CD.OPEN = new Set(['needle', 'joy', 'yin', 'sand', 'stars', 'bees']
 const isCard = x => !!x && typeof x === 'object' && x.id !== undefined && x.h > 0 && !!CD.KINDS[x.k], team = r => r === 'guard' ? 'keeper' : r;
 
 /* ---------- 复制一局 ---------- */
-class Trial extends CD.Game { constructor(G, cp, seed) { super({roles: [], heroes: [], seed, scout: false}); for (const k in G) if (typeof G[k] !== 'function' && !/^(R|io|logs|hard|notes|trace)$/.test(k)) this[k] = cp(G[k]); for (const p of this.ps) p.human = false; } log() {} ev() {} skill() {} }
+class Trial extends CD.Game { constructor(G, cp, seed) { super({roles: [], heroes: [], seed, scout: false}); for (const k in G) if (typeof G[k] !== 'function' && !/^(R|io|logs|hard|notes|trace|seen3)$/.test(k)) this[k] = cp(G[k]); for (const p of this.ps) p.human = false; } log() {} ev() {} skill() {} }
 const fixed = new Set([CD.SCOUT, CD.JOY, CD.VEIL]); for (const h of Object.values(CD.HEROES)) { fixed.add(h); h.skills.forEach(s => fixed.add(s)); }
 /* 返回 [复制的局, 原来的牌或人 → 复制的]。技能和角色资料是常量，不复制 */
 function copy(G, seed) {
@@ -28,8 +28,8 @@ function hide(S, me) {
     for (const b of [p.v, p.m]) for (const k in b) { const v = b[k]; if (OPEN.has(k) || (b === p.v && p === me)) continue;
       if (isCard(v)) add(b, k); else if (Array.isArray(v)) v.forEach((x, i) => { if (isCard(x)) add(v, i); else if (isCard(x?.c)) add(x, 'c'); }); else if (isCard(v?.c) && v.p !== me) add(v, 'c'); } }
   S.deck.forEach((_, i) => add(S.deck, i)); const cs = S.shuffle(at.map(([o, k]) => o[k]).sort((a, b) => a.id - b.id)); at.forEach(([o, k], i) => { o[k] = cs[i]; });
-  /* 身份按公开行为的嫌疑来猜：越像熄灯客的，越常被当成熄灯客 */
-  const l = S.ps.filter(p => p !== me && p.alive && !p.shown), rs = S.shuffle(l.map(p => p.role).sort()), fit = (p, r) => r === 'snuff' ? p.m.safe ? -50 : S.sus[p.i] * .6 : r === 'guard' ? -S.sus[p.i] * .6 : 0;
+  /* 身份按公开行为留下的线索来猜：越像谁，越常被当成谁 */
+  const l = S.ps.filter(p => p !== me && p.alive && !p.shown), rs = S.shuffle(l.map(p => p.role).sort()), fit = (p, r) => r === 'snuff' && p.m.safe ? -50 : S.clue[p.i][['snuff', 'guard', 'loner'].indexOf(r)];
   l.forEach((p, i) => { p.role = rs[i]; });
   for (let n = l.length > 1 ? l.length * 6 : 0; n--;) { const a = l[S.R() * l.length | 0], b = l[S.R() * l.length | 0], d = fit(a, b.role) + fit(b, a.role) - fit(a, a.role) - fit(b, b.role); if (S.R() < Math.exp(Math.min(0, d))) [a.role, b.role] = [b.role, a.role]; }
 }
