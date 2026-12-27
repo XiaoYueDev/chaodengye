@@ -65,7 +65,7 @@ class Room {
   picked(i) { const D = this.D; if (i === D.lord || D.heroes.every((h, j) => h || !this.owner(j))) this.pickNext(); else { const m = this.owner(i); if (m) this.askPick(m); } }
 
   async play() {
-    this.state = 'play'; const D = this.D, G = this.G = new CD.Game({roles: D.roles, heroes: D.heroes, human: this.men.map(m => m.seat), hard: this.hard, why: true, rand}); this.logs = [];
+    this.state = 'play'; const D = this.D, G = this.G = new CD.Game({roles: D.roles, heroes: D.heroes, human: this.men.map(m => m.seat), hard: this.hard, why: true, rand}); this.logs = []; this.beat = CD.beat();
     G.io = {ask: (p, r) => this.ask(p, r), ev: e => this.ev(e), log: (s, c, l) => { this.logs.push(l); } /* 这里没有决策依据，那些只留在 G.logs 里 */};
     this.lobby(); for (const m of this.men) this.open(m); await G.run(); if (this.closed) return;
     this.G = null; this.state = 'lobby'; for (const m of this.men.slice()) { m.seat = -1; m.auto = false; if (!m.conn) this.leave(m); } if (!this.closed) this.lobby();
@@ -78,7 +78,7 @@ class Room {
     /* 打完了，把带决策依据的完整记录补发给大家。没打完绝不发：里面有别人的手牌和身份 */
     if (e.t === 'over') { const l = this.G.logs.slice(-3000); for (const m of this.men) if (m.conn) { this.send(m, {k: 'book', l}); m.log = this.logs.length; } }
     const o = CD.pack(e); for (const m of this.men) if (m.conn) this.news(m, o);
-    const G = this.G, P = CD.PACE; let ms = P[e.t] || 0; if (e.t === 'use') ms = e.resp ? P.resp : e.ts.some(t => t !== e.p) ? P.use : P.solo; if (e.t === 'turn') ms = P.mine; if (e.t === 'take' && !e.left) ms += 900;
+    const G = this.G, P = CD.PACE; let ms = this.beat(e); if (e.t === 'turn') ms = P.mine; if (e.t === 'shut' && G.cur && this.owner(G.cur.i)) ms = Math.min(ms, 350); // 真人的牌打完马上能接着出
     if (e.t === 'mark') ms = e.over !== undefined ? P.over : e.p && !!e.p.link !== !!this.tied?.has(e.p) ? P.link : e.p && e.p.judge.length > (this.hung?.get(e.p) || 0) ? P.put : 0; this.hung = new Map(G.ps.map(p => [p, p.judge.length])); this.tied = new Set(G.ps.filter(p => p.link)); // 翻面、横置、放进判定区要等画面演完
     if (!this.men.some(m => m.conn && G.ps[m.seat].alive)) { ms *= .35; G.hard = false; } /* 真人都出局了，加快打完 */ else G.hard = this.hard; if (ms && e.t !== 'over') await sleep(this.ms(ms));
   }
