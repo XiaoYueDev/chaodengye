@@ -584,9 +584,9 @@ add('lanshuai', '蓝甩', '甩鱼娘', '法', '056', 3, '接不住？那就挨�
 
 /* 伍样：势力在五种之间变来变去，每种势力只有一个技能生效。TURN 是「流影」按类别变成什么势力，第三项是电脑多喜欢变过去 */
 const FIVE = ['战', '刺', '法', '射', '辅'], TURN = {b: ['基本牌', '战', 2.5], t: ['锦囊牌', '法', 0], e: ['装备牌', '射', 1]}, sort = c => ({b: 'b', e: 'e'})[KINDS[c.k].type] || 't';
-const gears = p => p.hand.filter(c => sort(c) === 'e').concat(Object.values(p.eq).filter(Boolean));
+const gears = p => p.hand.filter(c => sort(c) === 'e'); // 重铸只能用手牌
 /* 「流矢」：最不心疼的一张装备，和敌人身上最想拿的装备 */
-const spare = (G, p) => gears(p).map(c => [G.val(p, c) + (p.hand.includes(c) ? 0 : 2), c]).sort((a, b) => a[0] - b[0])[0][1];
+const spare = (G, p) => gears(p).map(c => [G.val(p, c), c]).sort((a, b) => a[0] - b[0])[0][1];
 const loot = (G, p) => G.foes(p, any(G, p)).flatMap(t => G.eqs(t)).sort((a, b) => CD.EQV[b.k] - CD.EQV[a.k]);
 /* 「流辉」：现在有目标可选的普通锦囊牌，[代号, 能选谁]。【拨雾】在别人用锦囊时才问 */
 const wild = (G, p) => Object.keys(KINDS).filter(k => KINDS[k].type === 't' && k !== 'clear').map(k => [k, G.spec(p, p.hand[0], k)]).filter(x => x[1].list.length);
@@ -608,17 +608,17 @@ add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行�
       if (v === 'no') p.r.hush = 1; if (!v || v === 'no') return; p.v.myriad = 1; await G.skill(p, '万象', `复原角色牌，变成${v}势力`);
       if (p.link) { p.link = false; await G.ev('mark', {p}); } if (p.stun) await G.turnOver(p); await G.turnTo(p, v); }},
   {id: 'windedge', n: '流锋', tag: '势力技', fac: '战', d: '战势力技，当你造成或受到伤害后，你可以摸X张牌，然后将势力变更为刺（X为此次伤害值）。',
-    /* 同一次伤害里，「流影」变回战之后还能接着发动，但每次伤害只问一次。p.t.edged 记这次伤害问过没有 */
-    async onDeal(G, p, t, n) { p.t.edged = 0; await this.flow(G, p, n); }, async onDamaged(G, p, n) { await this.flow(G, p, n); },
-    async flow(G, p, n) { if (CD.facOf(p) !== '战') return; p.t.edged = 1; if (!await G.yes(p, `发动「流锋」：摸 ${n} 张牌，变成刺势力？`, () => true)) return; await G.skill(p, '流锋', `摸 ${n} 张牌`); await G.draw(p, n); await G.turnTo(p, '刺'); }},
+    /* 和「流影」都在造成伤害后发动，看的是伤害发生时的势力，一次伤害只结算其中一个。p.t.edged 记这次伤害时是不是战势力 */
+    async onDeal(G, p, t, n) { p.t.edged = CD.facOf(p) === '战'; await this.onDamaged(G, p, n); },
+    async onDamaged(G, p, n) { if (CD.facOf(p) !== '战') return; if (!await G.yes(p, `发动「流锋」：摸 ${n} 张牌，变成刺势力？`, () => true)) return; await G.skill(p, '流锋', `摸 ${n} 张牌`); await G.draw(p, n); await G.turnTo(p, '刺'); }},
   {id: 'shadeflow', n: '流影', tag: '势力技', fac: '刺', d: '刺势力技，每回合限一次，当你造成伤害后，你可以亮出牌堆顶的三张牌，选择一项：\n①获得其中一种类别的所有牌，并根据此类别变更势力（基本牌——战，锦囊牌——法，装备牌——射）；\n②获得所有牌，然后将角色牌翻面。\n将其余的牌置入弃牌堆。',
     async onDeal(G, p, t, n) {
-      if (CD.facOf(p) !== '刺' || p.t.shade || !await G.yes(p, '发动「流影」：亮出牌堆顶的三张牌？', () => true)) return; p.t.shade = 1; if (!G.need(3)) return;
+      if (CD.facOf(p) !== '刺' || p.t.edged || p.t.shade || !await G.yes(p, '发动「流影」：亮出牌堆顶的三张牌？', () => true)) return; p.t.shade = 1; if (!G.need(3)) return;
       const cs = [G.top(), G.top(), G.top()], of = k => cs.filter(c => sort(c) === k), worth = l => l.reduce((a, c) => a + Math.max(0, G.val(p, c)), 0); await G.skill(p, '流影', '亮出' + cs.map(c => G.cn(c)).join('、')); await G.ev('open'); await G.ev('pool', {p, cs: cs.slice(), n: '流影'});
       const l = Object.keys(TURN).filter(k => of(k).length), v = await G.choose(p, '「流影」：选择一项', [...l.map(k => [k, `${TURN[k][0]} ${of(k).length} 张，变成${TURN[k][1]}`]), ['all', `全部获得，${p.stun ? '翻回正面' : '翻面'}`]], () => {
         const best = l.map(k => [worth(of(k)) + TURN[k][2], k]).sort((a, b) => b[0] - a[0])[0]; return worth(cs) + (p.stun ? 7 : p.v.myriad ? -8 : -5) > best[0] ? 'all' : best[1]; });
       const got = v === 'all' ? cs : of(v); G.disc.push(...cs.filter(c => !got.includes(c))); G.log(`${G.nm(p)}获得${got.map(c => G.cn(c)).join('、')}`); for (const [i, c] of got.entries()) { G.give(p, c); await G.ev('take', {p, c, left: got.length - 1 - i}); } await G.ev('shut');
-      if (v === 'all') await G.turnOver(p); else await G.turnTo(p, TURN[v][1]); const e = p.sk.find(s => s.id === 'windedge'); if (e && !p.t.edged) await e.flow(G, p, n); }},
+      if (v === 'all') await G.turnOver(p); else await G.turnTo(p, TURN[v][1]); }},
   {id: 'lumen', n: '流辉', tag: '势力技', fac: '法', d: '法势力技，若你有手牌，你可以将所有手牌当任意一张普通锦囊牌使用。此牌结算结束后，若此牌造成过伤害，你将势力变更为刺，否则变更为辅。',
     async clearAll(G, p, what, how, ai, poll) { // 所有手牌当【拨雾】用
       const cs = p.hand.slice(); if (CD.facOf(p) !== '法' || !cs.length || !await G.ask(p, {t: 'yes', title: `${what}${how}，发动「流辉」：把 ${cs.length} 张手牌当【拨雾】使用？`, poll, none: false, ai: () => cs.length < 3 && ai()})) return;
@@ -630,12 +630,12 @@ add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行�
         await G.skill(p, '流辉', `${n} 张手牌当【${KINDS[k].n}】`, ts); const hurt = await G.merge(p, p.hand.slice(), k, ts, '流辉'); await G.turnTo(p, hurt ? '刺' : '辅'); },
       ai: (G, p) => shine(G, p) && {score: 22}}},
   {id: 'recast', n: '流矢', tag: '势力技', fac: '射', d: '射势力技，出牌阶段，你可以重铸一张装备牌，然后你可以获得一名其他角色装备区里的一张牌，最后将势力变更为辅。',
-    act: {why: () => '没有装备牌', can: (G, p) => CD.facOf(p) === '射' && gears(p).length > 0,
+    act: {why: () => '手牌里没有装备牌', can: (G, p) => CD.facOf(p) === '射' && gears(p).length > 0,
       async run(G, p) {
-        const [c] = await G.chooseCards(p, {title: '「流矢」：重铸哪张装备牌？', list: gears(p), min: 1, max: 1, opt: true, ai: () => [spare(G, p)]}); if (!c) return; await G.skill(p, '流矢', `重铸${G.cn(c)}`); await G.take(p, c); G.disc.push(c); await G.draw(p, 1); if (!p.alive || G.over) return;
+        const [c] = await G.chooseCards(p, {title: '「流矢」：重铸哪张手牌里的装备牌？', list: gears(p), min: 1, max: 1, opt: true, ai: () => [spare(G, p)]}); if (!c) return; await G.skill(p, '流矢', `重铸${G.cn(c)}`); await G.take(p, c); G.disc.push(c); await G.draw(p, 1); if (!p.alive || G.over) return;
         const own = new Map(any(G, p).flatMap(t => G.eqs(t).map(c => [c, t]))), l = [...own.keys()], [x] = await G.chooseCards(p, {title: '「流矢」：获得一名其他角色装备区里的一张牌？', list: l, by: l.map(c => own.get(c).n), min: 1, max: 1, opt: true, ai: () => loot(G, p).slice(0, 1)});
         if (x) { const t = own.get(x); G.harm(p, t, .6); await G.skill(p, '流矢', `获得${t.n}的${G.cn(x)}`, [t]); if (!await G.spared(t, p, '流矢')) { await G.steal(p, t, x); await G.ev('move', {from: t, to: p, n: 1}); } } await G.turnTo(p, '辅'); },
-      ai(G, p) { const c = spare(G, p), x = loot(G, p)[0]; return 5.5 + (x ? CD.EQV[x.k] + 1.5 : 0) > G.val(p, c) + (p.hand.includes(c) ? 0 : 1) && {score: p.hand.includes(c) && p.eq[KINDS[c.k].slot] ? 91 : 83}; }}},
+      ai(G, p) { const c = spare(G, p), x = loot(G, p)[0]; return 5.5 + (x ? CD.EQV[x.k] + 1.5 : 0) > G.val(p, c) && {score: p.eq[KINDS[c.k].slot] ? 91 : 83}; }}},
   {id: 'starlit', n: '流光', tag: '势力技', fac: '辅', d: '辅势力技，当你成为其他角色使用牌的目标后，你可以摸两张牌并展示之，若这两张牌花色相同，你回复1点体力。然后将势力变更为射。',
     async marked(G, p, src, k) {
       if (CD.facOf(p) !== '辅' || !await G.yes(p, `你成为${src.n}的【${KINDS[k].n}】的目标，发动「流光」：摸两张牌并展示？`, () => true)) return; await G.skill(p, '流光', '摸两张牌并展示'); const cs = await G.draw(p, 2); if (cs.length < 2 || !p.alive || G.over) return;
