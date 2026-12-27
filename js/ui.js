@@ -175,9 +175,9 @@ function placeInfo() {
   for (const b of $('wside').querySelectorAll('.folk button')) b.onclick = () => tale(b.dataset.id, l);
 }
 /* 长灯把水推开的剖面图 */
-const cut = () => `<div class="cut"><img src="${ART.src('w-cut')}" width="1200" height="750" alt="剖面图：长灯把潮水推开，港里是干的，水漫过两边低处的村镇"><b style="left:50%;top:59%">长灯港，港里是干的</b><b style="left:17%;top:43%">潮水绕开灯光</b><b class="low" style="left:79%;top:92%">低处的村镇，越淹越深</b></div>`;
+const cut = () => `<div class="cut"><img src="${ART.src('w-cut')}" width="1200" height="750" alt="剖面图：长灯把潮水推开，港里是干的，水漫过两边低处的村镇"><b style="left:50%;top:59%">长灯港，港里是干的</b><b style="left:2%;top:43%;translate:0 -50%">潮水绕开灯光</b><b style="left:auto;right:2%;bottom:3%;translate:none">低处的村镇，越淹越深</b></div>`;
 /* 三条规矩各配一张图解，标注叠在图上 */
-const FTPIC = [() => `<div class="cut"><img src="${ART.src('w-lamp')}" width="960" height="640" alt="长明灯的四样东西：灯座、灯油、灯罩、长明火"><b style="left:15.5%;top:71%">灯座</b><b style="left:41.5%;top:71%">灯油</b><b style="left:66%;top:71%">灯罩</b><b style="left:88%;top:71%">长明火</b></div>`, cut,
+const FTPIC = [() => `<div class="cut"><img src="${ART.src('w-lamp')}" width="960" height="640" alt="长明灯的四样东西：灯座、灯油、灯罩、长明火"><b style="left:15.5%;top:71%">灯座</b><b style="left:41.5%;top:71%">灯油</b><b style="left:66%;top:71%">灯罩</b><b style="left:auto;right:1%;top:71%;translate:0 -50%">长明火</b></div>`, cut,
   () => `<div class="cut"><img src="${ART.src('w-thread')}" width="960" height="640" alt="潮灯夜的长灯：灯油见底，火细成一根线" loading="lazy"><b style="left:33%;top:30%">火细成一根线</b><b style="left:50%;top:88%">灯油见底</b></div>`];
 /* 旧事第几章就配 w-p几 那张图，没画就不配 */
 const chPic = n => { const k = 'w-p' + (LORE.past.findIndex(c => c[0] === n) + 1); return CD.VER[k] ? `<img src="${ART.src(k)}" width="960" height="640" alt="" loading="lazy">` : ''; };
