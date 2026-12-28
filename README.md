@@ -2,7 +2,7 @@
 
 国风身份局卡牌游戏，打开网页就能玩。每局发一个身份，只有掌灯人公开，其他人是敌是友，要看他们帮谁、打谁。
 
-**[▶ 在线试玩（单人）](https://xiaoyuedev.github.io/chaodengye/)** · [提一个角色设计](https://github.com/XiaoYueDev/chaodengye/issues/new?template=hero.yml) · [报告问题](https://github.com/XiaoYueDev/chaodengye/issues/new?template=bug.yml) · [共创指南](CONTRIBUTING.md)
+**[▶ 在线试玩（单人）](https://xiaoyuedev.github.io/chaodengye/)** · **[⬇ 下载安装包](https://github.com/XiaoYueDev/chaodengye/releases)**（Windows、苹果电脑、安卓） · [提一个角色设计](https://github.com/XiaoYueDev/chaodengye/issues/new?template=hero.yml) · [报告问题](https://github.com/XiaoYueDev/chaodengye/issues/new?template=bug.yml) · [共创指南](CONTRIBUTING.md)
 
 ![首页](docs/img/home.webp)
 
