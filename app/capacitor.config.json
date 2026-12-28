@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.xiaoyuedev.chaodengye",
+  "appName": "潮灯夜",
+  "webDir": "www",
+  "backgroundColor": "#141a33",
+  "android": { "path": "android" }
+}

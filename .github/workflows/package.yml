@@ -1,0 +1,138 @@
+# 打安装包：Windows（.exe）、苹果电脑（.dmg）、安卓（.apk）
+#   推一个版本标签（v1.2.3）      → 打包、逐个装上试开，全过后发到 Releases
+#   在 Actions 页点 Run workflow  → 只打包试开，安装包在那次运行的 Artifacts 里，存 14 天
+#   main 上改了 app/ 或本文件     → 同上，确认打包没坏
+name: 打安装包
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths: ['app/**', '.github/workflows/package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 核对规则
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24}
+      - run: node test/rules.js
+      - run: node test/sim.js 100 8
+      - id: v
+        name: 定版本号
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v=$(node -p "require('./app/package.json').version"); fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: ${{ matrix.name }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Windows, os: windows-latest, flag: --win, ext: exe}
+          - {name: 苹果电脑, os: macos-15, flag: --mac, ext: dmg}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run: {working-directory: app, shell: bash}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json}
+      - run: npm ci
+      - run: node scripts/www.js
+      - run: npx electron-builder --config desktop/builder.js ${{ matrix.flag }} --publish never
+      - name: 装上，开一局（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/*-windows-setup.exe
+          Start-Process $setup -ArgumentList '/S', "/D=$env:RUNNER_TEMP\cdy" -Wait
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\cdy" -Filter *.exe | Where-Object Name -notlike 'Uninstall*' | Select-Object -First 1
+          node test/smoke.js $exe.FullName shots
+          exit $LASTEXITCODE
+      - name: 装上，开一局（苹果电脑，两种芯片）
+        if: runner.os == 'macOS'
+        run: |
+          for a in arm64 x64; do
+            if [ $a = x64 ] && ! arch -x86_64 true 2>/dev/null; then echo "::warning::这台机器跑不了 Intel 版，没有试开"; continue; fi
+            hdiutil attach -nobrowse -mountpoint /tmp/dmg-$a dist/chaodengye-$VERSION-mac-$a.dmg
+            mkdir -p /tmp/app-$a && cp -R "/tmp/dmg-$a/潮灯夜.app" /tmp/app-$a/ && hdiutil detach /tmp/dmg-$a
+            codesign --verify --deep --strict "/tmp/app-$a/潮灯夜.app"
+            node test/smoke.js "/tmp/app-$a/潮灯夜.app/Contents/MacOS/潮灯夜" shots/$a
+          done
+      - uses: actions/upload-artifact@v7
+        with: {name: 'package-${{ matrix.ext }}', path: 'app/dist/chaodengye-*.${{ matrix.ext }}', retention-days: 14, if-no-files-found: error}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: 'shots-${{ matrix.ext }}', path: app/shots, retention-days: 14}
+
+  android:
+    name: 安卓
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run: {working-directory: app}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21, cache: gradle}
+      - run: npm ci
+      - run: node scripts/www.js && npx cap sync android
+      - name: 打包（没设签名密钥时用临时签名，文件名带 test）
+        run: |
+          kind=test
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            printf %s "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"; export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/key.jks"; kind=
+          else echo "::warning::没设安卓签名密钥，这个包装不成之前版本的更新，见 app/README.md"; fi
+          (cd android && sh ./gradlew --no-daemon assembleRelease)
+          mkdir -p dist && cp android/app/build/outputs/apk/release/app-release.apk "dist/chaodengye-$VERSION-android${kind:+-$kind}.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs dist/*.apk
+      - name: 在模拟手机上装好，开一局
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bash test/android.sh dist/*.apk shots
+      - uses: actions/upload-artifact@v7
+        with: {name: package-apk, path: 'app/dist/chaodengye-*.apk', retention-days: 14, if-no-files-found: error}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: shots-apk, path: app/shots, retention-days: 14}
+
+  release:
+    name: 发到 Releases
+    if: github.ref_type == 'tag'
+    needs: [check, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {pattern: package-*, path: out, merge-multiple: true}
+      - name: 建发布页（1.0 之前标成测试版）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum chaodengye-* > SHA256SUMS.txt)
+          case "$GITHUB_REF_NAME" in v0.*) pre=--prerelease;; *) pre=;; esac
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag $pre --title "潮灯夜 ${GITHUB_REF_NAME#v}" --notes-file app/release-notes.md
