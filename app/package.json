@@ -1,0 +1,19 @@
+{
+  "name": "chaodengye",
+  "productName": "潮灯夜",
+  "version": "0.1.0",
+  "private": true,
+  "description": "原创国风身份卡牌游戏（单人版）",
+  "author": "XiaoYueDev",
+  "homepage": "https://github.com/XiaoYueDev/chaodengye",
+  "license": "SEE LICENSE IN LICENSE",
+  "main": "desktop/main.js",
+  "devDependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  }
+}
