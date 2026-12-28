@@ -32,9 +32,9 @@ const HEART = {keeper: 1, snuff: 1, loner: 1}, heartIc = k => HEART[k] ? mark(k)
 /* 故事文字（world.js）会越写越长，首页载完才取。字符串里的 \\n 是分段 */
 let PLACES, HEARTS, LORE, TALES, loreP = null;
 const lore = () => loreP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = $('lore').href; s.onload = () => { ({PLACES, HEARTS, LORE, TALES} = CD); ok(); }; s.onerror = () => { loreP = null; no(new Error('故事没取到')); }; document.head.append(s); });
-const paras = s => s.split('\n').filter(Boolean).map(x => `<p>${x}</p>`).join('');
+const paras = s => s.split('\n').filter(Boolean).map(x => /^【|｜/.test(x) ? `<p class="v">${x.replace(/｜/g, '<br>')}</p>` : `<p>${x}</p>`).join(''); // ｜是段内换行（分行的诗、卷宗里的条目），这种段落不缩进
 /* 卡面上只放得下一小段：长的截断，点“读全文”看完整的 */
-const brief = id => { const s = TALES[id].past, long = s.length > 125 || s.includes('\n'); return `<div class="sx${long ? ' cut6' : ''}">${s.split('\n').filter(Boolean).join('')}</div>${long ? '<button class="more">读全文</button>' : ''}`; };
+const brief = id => { const s = TALES[id].past, long = s.length > 125 || s.includes('\n'); return `<div class="sx${long ? ' cut6' : ''}">${s.replace(/[\n｜]/g, '')}</div>${long ? '<button class="more">读全文</button>' : ''}`; };
 const taleRows = (h, pin) => { const T = TALES[h.id], P = PLACES[T.at], [m, say] = HEARTS[T.heart], at = `<img src="${ART.src('w-' + P.art)}" alt=""><span><em>住在</em><b>${P.n}</b></span>`; return `<div class="tr">${pin ? `<button class="at" data-at="${T.at}" aria-label="去看${P.n}">${at}</button>` : `<div class="at">${at}</div>`}<div class="at">${heartIc(m)}<span><em>平时的心思</em><b>${say}</b></span></div></div>`; };
 const taleCard = (h, pin) => `<div class="hcard story" style="--f:${FAC[h.fac]}">${ART.full(h.id)}${faceHTML(h)}<div class="txt"><q>${h.line}</q>${brief(h.id)}${taleRows(h, pin)}</div></div>`;
 /* 两端对齐：自己断行，挑各行最匀的断法，再把每行的富余摊到字间。各浏览器结果一致，字距不会忽大忽小 */
