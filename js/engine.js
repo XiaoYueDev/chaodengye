@@ -378,10 +378,10 @@ class Game {
   /* 返回本回合这之前使用的上一张牌的颜色，交给 done。resp 为真是打出；为 'use' 是响应，但规则上算使用（拨雾、对突袭用的闪身） */
   /* 牌当另一种牌用时，是哪个技能让它这么用的 */
   byAs(p, c, kind) { if (kind === c.k) return ''; const s = p.sk.find(s => s.as?.(this, p, c) === kind || (kind === 'hit' && s.asHit?.(this, p, c)) || (kind === 'clear' && s.asClear?.(this, p, c))); return s ? s.n : ''; }
-  async played(p, c, kind, ts, resp, o = {}) { // o.all：几张牌合成这一张；o.by：是哪个技能让这些牌这么用的
+  async played(p, c, kind, ts, resp, o = {}) { // o.all：几张牌合成这一张；o.by：是哪个技能让这些牌这么用的；o.conv：同名的牌也是靠技能“当”出来的，算转化
     const was = p.t.last, all = o.all; if (resp !== true) p.t.last = mix(all || [c]);
     this.log(`${this.nm(p)}${resp ? '打出' : '使用'}${all ? `${all.map(c => this.cn(c)).join('、')}当【${CD.KINDS[kind].n}】` : kind !== c.k ? `${this.cn(c)}当【${CD.KINDS[kind].n}】` : this.cn(c)}${ts && ts.length && !(ts.length === 1 && ts[0] === p) ? ' → ' + ts.map(t => t.n).join('、') : ''}`, '', {p: p.i, k: kind, to: (ts || []).map(t => t.i), resp: resp ? 1 : 0});
-    await this.ev('use', {p, c, kind, ts: ts || [], resp: !!resp, by: o.by || this.byAs(p, c, kind), all: all ? all.length : 0}); await this.each(p, 'onUse', c, kind); await this.all('seeUse', p, c, kind, resp === true, all); return was;
+    await this.ev('use', {p, c, kind, ts: ts || [], resp: !!resp, by: o.by || this.byAs(p, c, kind), all: all ? all.length : 0}); await this.each(p, 'onUse', c, kind); await this.all('seeUse', p, c, kind, resp === true, all, !!(all || o.by || o.conv || kind !== c.k)); return was;
   }
   /* 一张牌使用或打出并结算完之后；was 是上一张使用的牌的颜色 */
   async done(p, c, kind, was, resp, all) { if (this.over) return; if (p.alive && resp !== true) await this.each(p, 'used', c, kind, was, mix(all || [c])); await this.all('seeUsed', p, c, kind); }

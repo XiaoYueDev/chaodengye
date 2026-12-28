@@ -36,7 +36,7 @@ add('axu', '阿絮', '巷口风筝匠', '法', '003', 3, '线在我手里，风�
     async onDeal(G, p) { if ((p.v.wind || 0) >= 2) return; cap(p, 'wind', 2); await G.note(p, '微笑', '获得 1 枚“风”'); }, async onDamaged(G, p) { await this.onDeal(G, p); }, far: (G, p) => p.v.wind || 0, turnStart(G, p) { p.v.wind = 0; }, badge: p => p.v.wind ? ['风', p.v.wind] : null},
   {id: 'reel', n: '绽放', tag: '主动', d: '出牌阶段限一次，你可以将一张红色手牌当无距离限制的【突袭】使用。若此【突袭】未造成伤害，结算结束后，你获得此牌。',
     act: {hit: true, why: (G, p) => p.t.reel ? USED : (p.t.hits || 0) >= G.hitLimit(p) ? G.whyHit(p) : '没有红色手牌', can: (G, p) => !p.t.reel && (p.t.hits || 0) < G.hitLimit(p) && p.hand.some(red), cards: {min: 1, max: 1, f: (G, p, c) => red(c)}, targets: {min: 1, max: (G, p) => 1 + G.sum(p, 'hitTargets'), f: (G, p, t) => t !== p && G.can(p, t)},
-      async run(G, p, cs, ts) { p.t.reel = 1; await G.skill(p, '绽放', '', ts); await G.use(p, cs[0], ts, {as: 'hit', far: true, keep: r => r && !r.some(Boolean)}); },
+      async run(G, p, cs, ts) { p.t.reel = 1; await G.skill(p, '绽放', '', ts); await G.use(p, cs[0], ts, {as: 'hit', conv: true, far: true, keep: r => r && !r.some(Boolean)}); },
       ai(G, p) { const c = cheapest(G, p, red, p.hp < p.max ? 8 : 99), t = c && prey(G, p, any(G, p), c)[0]; return t && {score: 56, cards: [c], targets: [t]}; }}}
 ]);
 
@@ -255,7 +255,7 @@ add('ruanxiang', '阮香', '胭脂巷主', '法', '031', 3, '试试这一盒，�
   {id: 'heart', n: '失心', tag: '触发', d: '弃牌阶段开始时，若你于本回合内未造成伤害且“心”的数量小于2，你可以摸两张牌，然后将一张手牌扣置于角色牌上，称为“心”。\n出牌阶段，你可以将一张“心”当无距离限制的【突袭】使用，此【突袭】不计入使用次数。',
     async preDiscard(G, p) { p.v.heart = p.v.heart || []; if (p.t.dealt || p.v.heart.length >= 2 || !await G.yes(p, '「失心」：摸两张牌，然后扣置一张手牌作为“心”？', () => true)) return; await G.skill(p, '失心'); await G.draw(p, 2); const [c] = await G.chooseCards(p, {title: '「失心」：扣置一张手牌作为“心”', list: p.hand, min: 1}); if (c) { await G.take(p, c, true); p.v.heart.push(c); } }, badge: p => p.v.heart?.length ? ['心', p.v.heart.length] : null, stash: p => ['心', p.v.heart],
     act: {hit: true, why: (G, p) => '还没有“心”', can: (G, p) => p.v.heart?.length > 0, targets: {min: 1, max: (G, p) => 1 + G.sum(p, 'hitTargets'), f: (G, p, t) => t !== p && G.can(p, t)},
-      async run(G, p, cs, ts) { const [c] = await G.chooseCards(p, {title: '「失心」：使用哪张“心”？', list: p.v.heart, min: 1, ai: () => [p.v.heart[0]]}); p.v.heart.splice(p.v.heart.indexOf(c), 1); await G.skill(p, '失心', '', ts); await G.use(p, c, ts, {as: 'hit', free: true, far: true}); },
+      async run(G, p, cs, ts) { const [c] = await G.chooseCards(p, {title: '「失心」：使用哪张“心”？', list: p.v.heart, min: 1, ai: () => [p.v.heart[0]]}); p.v.heart.splice(p.v.heart.indexOf(c), 1); await G.skill(p, '失心', '', ts); await G.use(p, c, ts, {as: 'hit', conv: true, free: true, far: true}); },
       ai(G, p) { const c = p.v.heart[0], l = prey(G, p, any(G, p), c), t = l.includes(p.t.charm) ? p.t.charm : l[0]; return t && {score: 56.7, targets: [t]}; }}}
 ]);
 
@@ -336,7 +336,7 @@ add('lupiao', '芦漂', '打水漂的姑娘', '法', '032', 3, '一、二、三�
         const [c, t] = got; await G.skill(p, '泪如', `扣下一张手牌，让${t.n}猜`, [t]); if (await G.spared(t, p, '泪如')) return; await G.take(p, c, true);
         const g = await G.choose(t, `${p.n}的「泪如」：猜扣下的牌是什么颜色、什么类别`, ['红', '黑'].flatMap((x, i) => GUESS.map(([k, n]) => [i + k, `${x}色${n}`])), () => { return (G.R() < .5 ? 0 : 1) + 'b'; });
         const n = (g[0] === (red(c) ? '0' : '1')) + (g[1] === GUESS.find(([k]) => k === (KINDS[c.k].type === 'd' ? 't' : KINDS[c.k].type))[0]); G.log(`${G.nm(t)}猜${g[0] === '0' ? '红' : '黑'}色${GUESS.find(([k]) => k === g[1])[1]}，扣下的是${G.cn(c)}，猜对${['零', '一', '两'][n]}项`); await G.ev('show', {p, c});
-        if (n === 2) { G.give(t, c); G.log(`${G.nm(t)}获得${G.cn(c)}`); await G.ev('move', {from: p, to: t, n: 1}); } else await G.use(p, c, [t], {as: n ? 'famine' : 'fog', far: true}); },
+        if (n === 2) { G.give(t, c); G.log(`${G.nm(t)}获得${G.cn(c)}`); await G.ev('move', {from: p, to: t, n: 1}); } else await G.use(p, c, [t], {as: n ? 'famine' : 'fog', conv: true, far: true}); },
       ai: (G, p) => G.foes(p, any(G, p).filter(t => dry(t) && !G.moot(t))).length && {score: 72}}}
 ], {sex: 'f'});
 
@@ -469,7 +469,7 @@ add('cuidou', '崔豆', '炒豆摊主', '射', '036', 3, '刚出锅的，接着�
   {id: 'popper', n: '火炮', tag: '主动', d: '你可以将一张【闪身】当无距离限制的【突袭】使用或打出。当你以此法使用的【突袭】造成伤害后，你亮出牌堆顶的三张牌，获得其中所有非【突袭】的基本牌，将其余的牌置入弃牌堆。',
     asHit: (G, p, c) => c.k === 'dodge' ? '火炮' : null,
     act: {hit: true, why: (G, p) => (p.t.hits || 0) >= G.hitLimit(p) ? G.whyHit(p) : '没有【闪身】', can: (G, p) => (p.t.hits || 0) < G.hitLimit(p) && p.hand.some(c => c.k === 'dodge'), cards: {min: 1, max: 1, f: (G, p, c) => c.k === 'dodge'}, targets: {min: 1, max: (G, p) => 1 + G.sum(p, 'hitTargets'), f: (G, p, t) => t !== p && G.can(p, t)},
-      async run(G, p, cs, ts) { await G.skill(p, '火炮', '', ts); await G.use(p, cs[0], ts, {as: 'hit', far: true}); },
+      async run(G, p, cs, ts) { await G.skill(p, '火炮', '', ts); await G.use(p, cs[0], ts, {as: 'hit', conv: true, far: true}); },
       ai(G, p) { const l = p.hand.filter(c => c.k === 'dodge'); if (l.length < 2 && p.hp <= 1) return null; const c = l.find(c => prey(G, p, any(G, p), c).length); return c && {score: 55, cards: [c], targets: [prey(G, p, any(G, p), c)[0]]}; }},
     async onHit(G, p, t, o) { if (o?.cards?.length !== 1 || o.cards[0].k !== 'dodge' || !G.need(3)) return; const l = [G.top(), G.top(), G.top()], got = l.filter(c => KINDS[c.k].type === 'b' && c.k !== 'hit'); await G.skill(p, '火炮', '亮出' + l.map(c => G.cn(c)).join('、')); for (const c of l) await G.ev('show', {p, c});
       G.disc.push(...l.filter(c => !got.includes(c))); for (const c of got) G.give(p, c); if (got.length) { G.log(`${G.nm(p)}获得${got.map(c => G.cn(c)).join('、')}`); await G.ev('draw', {p, n: got.length}); } }},
@@ -731,7 +731,7 @@ add('houyuan', '候远', '测距人', '射', '058', 3, '三千一百步。别动
     async playEnd(G, p) { if (p.t.shot || !await G.yes(p, `「瞄准」：角色牌${p.stun ? '翻回正面' : '翻面'}并摸三张牌？`, () => true)) return; await G.skill(p, '瞄准', '翻面，摸三张牌'); await G.turnOver(p); await G.draw(p, 3); },
     /* 电脑：只有一下就能打倒人时才用突袭，否则留着等翻面 */
     holdHit: (G, p) => !p.t.shot && !G.foes(p, near(G, p)).some(t => t.hp + t.shield <= 1)},
-  {id: 'gust', n: '狂风', tag: '触发', d: '其他角色的出牌阶段开始时，你可以将一张手牌扣置于角色牌上，称为“弹”。当其于此阶段使用第一张牌时，你展示“弹”并将其置入弃牌堆，依次执行以下符合条件的效果：\n①若“弹”与此牌花色相同，你对其造成1点伤害并摸一张牌；\n②若“弹”与此牌点数之差的绝对值不大于2，你复原角色牌并摸两张牌。\n此阶段结束时，你将剩余的“弹”置入弃牌堆。',
+  {id: 'gust', n: '狂风', tag: '触发', d: '其他角色的出牌阶段开始时，你可以将一张手牌扣置于角色牌上，称为“弹”。当其于此阶段使用第一张非转化的牌时，你展示“弹”并将其置入弃牌堆，依次执行以下符合条件的效果：\n①若“弹”与此牌花色相同，你对其造成1点伤害并摸一张牌；\n②若“弹”与此牌点数之差的绝对值不大于2，你复原角色牌并摸两张牌。\n此阶段结束时，你将剩余的“弹”置入弃牌堆。',
     badge: p => p.v.shell ? ['弹', 1] : null, stash: p => ['弹', p.v.shell ? [p.v.shell] : []],
     async seePlay(G, p, q) {
       if (q === p || !q.alive || p.v.shell || !p.hand.length) return; const a = G.att(p, q), mid = c => Math.min(13, c.h + 2) - Math.max(1, c.h - 2); // 有几种点数在 2 以内
@@ -739,12 +739,11 @@ add('houyuan', '候远', '测距人', '射', '058', 3, '三千一百步。别动
         if (a <= -.8 && (!p.stun || q.hp <= 1)) return []; const l = p.hand.filter(c => c.k !== 'soup' || p.hp >= p.max).sort((a, b) => mid(b) * .8 - G.val(p, b) - mid(a) * .8 + G.val(p, a)), c = l[0]; return c && (p.stun || p.hand.length > 1 && G.val(p, c) < 5) ? [c] : []; }});
       if (!c) return; await G.take(p, c, true); p.v.shell = c; await G.skill(p, '狂风', '扣置一张“弹”', [q]); },
     async fire(G, p, q, s, h) {
-      const c = p.v.shell; p.v.shell = null; G.disc.push(c); await G.ev('show', {p, c}); G.log(`${G.nm(p)}展示“弹”${G.cn(c)}`); const same = c.s === s, close = h && Math.abs(c.h - h) <= 2; if (!same && !close) { await G.note(p, '狂风', '没打中', [q], c); return; }
+      const c = p.v.shell; p.v.shell = null; G.disc.push(c); await G.ev('show', {p, c}); G.log(`${G.nm(p)}展示“弹”${G.cn(c)}`); const same = c.s === s, close = Math.abs(c.h - h) <= 2; if (!same && !close) { await G.note(p, '狂风', '没打中', [q], c); return; }
       if (same) { await G.skill(p, '狂风', '花色相同，造成 1 点伤害', [q]); await G.damage(q, 1, p); await G.draw(p, 1); if (!p.alive || G.over) return; }
       if (close) { await G.skill(p, '狂风', '点数相近，复原角色牌，摸两张牌'); if (p.link) { p.link = false; await G.ev('mark', {p}); } if (p.stun) await G.turnOver(p); await G.draw(p, 2); } },
-    /* 几张牌合成一张用的没有花色和点数，凭空“视为使用”的也没有 */
-    async seeUse(G, p, q, c, k, resp, all) { if (p.v.shell && q !== p && G.cur === q && G.ph === 'play' && !resp) await this.fire(G, p, q, all?.length > 1 ? -1 : c.s, all?.length > 1 ? 0 : c.h); },
-    async seeVirtual(G, p, q) { if (p.v.shell && q !== p && G.cur === q && G.ph === 'play') await this.fire(G, p, q, -1, 0); },
+    /* 转化的牌（一张或几张当别的牌用）和“视为使用”的牌都不算，“弹”继续留着等第一张正常的牌 */
+    async seeUse(G, p, q, c, k, resp, all, conv) { if (p.v.shell && q !== p && G.cur === q && G.ph === 'play' && !resp && !conv) await this.fire(G, p, q, c.s, c.h); },
     drop(G, p) { if (p.v.shell) { G.disc.push(p.v.shell); p.v.shell = null; } }, seePlayEnd(G, p) { this.drop(G, p); }, seeDie(G, p, t) { if (t === G.cur) this.drop(G, p); }}
 ]);
 
