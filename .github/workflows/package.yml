@@ -129,15 +129,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: {pattern: package-*, path: out, merge-multiple: true}
-      - name: 把安装包放上发布页（1.0 之前标成测试版）
+      - name: 把安装包放上发布页
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd out && sha256sum chaodengye-* > SHA256SUMS.txt)
-          case "$GITHUB_REF_NAME" in v0.*) pre=--prerelease;; *) pre=;; esac
           title="潮灯夜 ${GITHUB_REF_NAME#v}"
           # 在网页上建的发布页已经有了，就把安装包和说明补进去；只推了标签的，在这里新建
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" out/* --clobber
-            gh release edit "$GITHUB_REF_NAME" $pre --title "$title" --notes-file app/release-notes.md
-          else gh release create "$GITHUB_REF_NAME" out/* --verify-tag $pre --title "$title" --notes-file app/release-notes.md; fi
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file app/release-notes.md
+          else gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "$title" --notes-file app/release-notes.md; fi
