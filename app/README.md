@@ -16,6 +16,8 @@ git switch main && git pull
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
+也可以在网页上[新建发布页](https://github.com/XiaoYueDev/chaodengye/releases/new)，填好标签直接发布，约十分钟后安装包会自动补上去。
+
 版本号就是标签去掉 `v`，每段不超过 99，只能往上加。`v0.` 开头的标成测试版。
 
 只想试着打包、不发布：在 Actions 页选“打安装包”，点 Run workflow。安装包在那次运行页面底部的 Artifacts 里，存 14 天。
