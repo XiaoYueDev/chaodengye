@@ -2,7 +2,7 @@
 
 国风身份局卡牌游戏，打开网页就能玩。每局发一个身份，只有掌灯人公开，其他人是敌是友，要看他们帮谁、打谁。
 
-**[▶ 在线试玩（单人）](https://cg1334931062-dotcom.github.io/chaodengye/)** · [提一个角色设计](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=hero.yml) · [报告问题](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=bug.yml) · [共创指南](CONTRIBUTING.md)
+**[▶ 在线试玩（单人）](https://xiaoyuedev.github.io/chaodengye/)** · [提一个角色设计](https://github.com/XiaoYueDev/chaodengye/issues/new?template=hero.yml) · [报告问题](https://github.com/XiaoYueDev/chaodengye/issues/new?template=bug.yml) · [共创指南](CONTRIBUTING.md)
 
 ![首页](docs/img/home.webp)
 
@@ -39,7 +39,7 @@
 
 ![等人的房间](docs/img/room.webp)
 
-出牌限时 30 秒，响应 15 秒，选角色 45 秒。掉线 10 秒后由电脑接手，刷新或重连就能接回来。想架设自己的服务器，看[联机服务说明](https://github.com/cg1334931062-dotcom/chaodengye/blob/online/server/README.md)。
+出牌限时 30 秒，响应 15 秒，选角色 45 秒。掉线 10 秒后由电脑接手，刷新或重连就能接回来。想架设自己的服务器，看[联机服务说明](https://github.com/XiaoYueDev/chaodengye/blob/online/server/README.md)。
 
 ## 怎么算赢
 
@@ -58,9 +58,9 @@
 
 | 你想做的 | 从哪里开始 |
 | --- | --- |
-| 设计一名角色 | [填角色设计表](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=hero.yml)，写清楚技能就行，不用写代码 |
-| 报告问题 | [填问题表](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=bug.yml)，附上截图和对局记录 |
-| 提玩法、界面、故事建议 | [填建议表](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=idea.yml) |
+| 设计一名角色 | [填角色设计表](https://github.com/XiaoYueDev/chaodengye/issues/new?template=hero.yml)，写清楚技能就行，不用写代码 |
+| 报告问题 | [填问题表](https://github.com/XiaoYueDev/chaodengye/issues/new?template=bug.yml)，附上截图和对局记录 |
+| 提玩法、界面、故事建议 | [填建议表](https://github.com/XiaoYueDev/chaodengye/issues/new?template=idea.yml) |
 | 改代码、把角色写进游戏 | 看[共创指南](CONTRIBUTING.md)，里面有一个可以直接照抄的角色例子 |
 
 ## 在本地运行
@@ -68,7 +68,7 @@
 没有依赖，也不用构建。需要 Python 3 或任何一种静态服务器：
 
 ```sh
-git clone https://github.com/cg1334931062-dotcom/chaodengye.git
+git clone https://github.com/XiaoYueDev/chaodengye.git
 cd chaodengye
 python3 -m http.server 8000
 ```
@@ -84,7 +84,7 @@ node test/sim.js 300 8    # 电脑自己打 300 局八人局，查报错和牌�
 
 改了界面、音效或语音，要跑的测试不同，见[共创指南](CONTRIBUTING.md#跑测试)。
 
-联机的代码目前在 [`online` 分支](https://github.com/cg1334931062-dotcom/chaodengye/tree/online)，要先切过去，再启动带联机的版本：
+联机的代码目前在 [`online` 分支](https://github.com/XiaoYueDev/chaodengye/tree/online)，要先切过去，再启动带联机的版本：
 
 ```sh
 git switch online
@@ -114,7 +114,7 @@ flowchart LR
 | `js/heroes.js` | 所有角色和技能，写法见[技能怎么写](docs/技能钩子.md) |
 | `js/ui.js`、`style.css` | 界面，包括台面演示、事件回放和走势图 |
 | `js/net.js`、`js/online.js` | 联机：谁能看到什么、建房和重连的界面。在 `online` 分支 |
-| `server/` | 联机服务，规则在服务器上跑。在 `online` 分支，见[说明](https://github.com/cg1334931062-dotcom/chaodengye/blob/online/server/README.md) |
+| `server/` | 联机服务，规则在服务器上跑。在 `online` 分支，见[说明](https://github.com/XiaoYueDev/chaodengye/blob/online/server/README.md) |
 | `js/world.js` | 世界观、地图和每名角色的来历 |
 | `js/show.js` | 人物展览：每句歌词的时间、展示谁。还没做进游戏的人也写在这里，显示“待加入游戏” |
 | `js/art.js`、`js/assets.js`、`art/` | 取图、裁切和图片。`assets.js` 由脚本生成，不要手改 |
@@ -136,6 +136,6 @@ flowchart LR
 | 内容：`art/`、`voice/`、`music/`、`docs/img/`、`js/world.js` 里的文字，以及角色的名字、称号、台词、技能名和说明 | [CC BY-NC-SA 4.0](LICENSE-CONTENT) | 署名后可以转载、改编，不得商用，改编后要用同样的许可证 |
 | 字体：`font/` | SIL OFL 1.1 | 见 `font/` 里的协议 |
 
-- 署名写“潮灯夜”，并附上本仓库的链接。想商用内容部分，请先[开一个 issue](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=idea.yml) 问一声。
+- 署名写“潮灯夜”，并附上本仓库的链接。想商用内容部分，请先[开一个 issue](https://github.com/XiaoYueDev/chaodengye/issues/new?template=idea.yml) 问一声。
 - 立绘、牌面和风景图由图像模型生成。角色语音由 AI 合成（小米 MiMo-V2.5-TTS）。两首歌由 AI 生成（HappyShrimp）。对局配乐和 `table.mp3` 里的音效由 GPT 设计制作。
 - 字体裁自[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)和[马善政楷书](https://github.com/googlefonts/mashanzheng)，均按 SIL OFL 1.1 使用。
