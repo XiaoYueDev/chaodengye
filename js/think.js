@@ -6,7 +6,7 @@ const CD = root.CD, num = CD.num;
 /* turns 往后看几个回合；plan 每步是 [每个行动累计试几遍, 留下几个行动]；least 至少试过几遍才改主意；ms 最多想多久，慢手机到时间就用已有的结果 */
 CD.THINK = {turns: 3, plan: [[8, 4], [24, 1]], least: 5, ms: 900};
 /* 放在角色身上、正面朝上的牌（其余的一律当看不到）。加新技能时，正面朝上的要登记在这里 */
-const OPEN = CD.OPEN = new Set(['needle', 'joy', 'yin', 'sand', 'stars', 'bees']);
+const OPEN = CD.OPEN = new Set(['needle', 'joy', 'yin', 'sand', 'stars', 'bees', 'mech']);
 const isCard = x => !!x && typeof x === 'object' && x.id !== undefined && x.h > 0 && !!CD.KINDS[x.k], team = r => r === 'guard' ? 'keeper' : r;
 
 /* ---------- 复制一局 ---------- */
@@ -50,7 +50,7 @@ function options(G, p) {
   add(G.aiPlay(p)); add({end: true}); const rank = l => l.slice().sort((a, b) => G.att(p, b) - G.att(p, a)), some = l => { const r = rank(l); return r.length > 3 ? [...r.slice(0, 3), r[r.length - 1]] : r; }, kinds = new Set();
   for (const c of G.cheap(p, p.hand)) {
     if (!G.usable(p, c)) continue; const k = G.kind(p, c), sp = G.spec(p, c, k), key = k + (c.nat || '') + (k === 'hit' ? CD.red(c) : ''); if (kinds.has(key)) continue; kinds.add(key); if (/^(fog|famine|storm)$/.test(k)) sp.list = sp.list.filter(t => !G.moot(t, k)); if (k === 'storm' && !sp.list.length) continue;
-    if (sp.auto || k === 'cable') add({card: c, targets: []}); if (sp.auto) continue; for (const t of some(sp.list)) add({card: c, targets: [t]});
+    if (sp.auto || k === 'cable') add({card: c, targets: []}); if (sp.auto) continue; for (const t of some(sp.list)) if (!G.lone(t)) add({card: c, targets: [t]});
     if (sp.max > 1) { const l = G.foes(p, sp.list).slice(0, sp.max); if (l.length > 1) add({card: c, targets: l}); }
   }
   for (const s of G.actives(p)) {
@@ -58,7 +58,7 @@ function options(G, p) {
     let cs = [[]]; if (a.cards) { const n = num(a.cards.min, G, p), l = G.cheap(p, p.hand.filter(c => a.cards.f(G, p, c))); if (l.length < n) continue; cs = n === 1 ? l.slice(0, 2).map(c => [c]) : [l.slice(0, n)]; }
     for (const c of cs) { if (!a.targets) { add({skill: s.id, cards: c, targets: []}); continue; }
       const n = num(a.targets.min, G, p, c), m = num(a.targets.max, G, p, c), l = G.alive().filter(t => a.targets.f(G, p, t, c)), ts = n === 0 ? [[]] : []; if (m >= 1) ts.push(...some(l).map(t => [t])); if (m > 1) ts.push(G.foes(p, l).slice(0, m));
-      for (const t of ts) if (t.length >= n && (!a.valid || a.valid(G, p, c, t))) add({skill: s.id, cards: c, targets: t}); }
+      for (const t of ts) if (t.length >= n && !(a.hit && G.sole(t)) && (!a.valid || a.valid(G, p, c, t))) add({skill: s.id, cards: c, targets: t}); }
   }
   return out;
 }

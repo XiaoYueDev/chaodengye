@@ -23,7 +23,7 @@ const GEM = 'M13 6a5 5 0 1 0-6.5 4.8Q5.5 13 2 14.5 11 14 13 6z';
 const gems = h => `<span class="gems">${Array.from({length: h.max || h.hp}, (_, i) => `<svg viewBox="0 0 15 16" class="${i < h.hp ? '' : 'off'}"><path d="${GEM}"/></svg>`).join('')}</span>`;
 const faceHTML = h => `<span class="fac">${h.fac}</span>${gems(h)}<span class="side"><i>${h.title}</i><b>${h.n}</b></span>`;
 /* 技能文字：技能类别和分支名加粗，选项各占一行 */
-const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^[阳阴火水风]：/g, '<strong>$&</strong>').replace(/^([①②③])([零一两]项：)/, '$1<strong>$2</strong>')}</p>`).join('');
+const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|升级技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^[阳阴火水风]：/g, '<strong>$&</strong>').replace(/^([①②③])([零一两]项：)/, '$1<strong>$2</strong>')}</p>`).join('');
 const textLen = h => h.skills.reduce((n, s) => n + s.d.length + 12 + 12 * (s.d.split('\n').length - 1), 0);
 /* own：现在有的技能；fac：现在的势力，别的势力的技能变淡 */
 const heroCard = (h, own, fac) => `<div class="hcard${textLen(h) > 225 ? ' dense' : ''}${textLen(h) > 330 ? ' packed' : ''}${textLen(h) > 440 ? ' jam' : ''}" style="--f:${FAC[h.fac]}">${ART.full(h.id)}${faceHTML(h)}<div class="txt">${h.skills.map(s => `<div class="sk${own && !own.includes(s) ? ' lost' : fac && s.fac && s.fac !== fac ? ' idle' : ''}"><b>${s.n}</b>${skHTML(s.d)}</div>`).join('')}<q>${h.line}</q><hr><footer><span>潮灯夜 · 原创 DIY</span><span>cdy-${h.no}</span></footer></div></div>`;
@@ -366,7 +366,7 @@ const pacts = p => p.sk.map(k => [k, CD.skillState(G, p, k)]).filter(x => x[1]);
 const pactSay = (k, s) => `${k.once ? '限定技' : '使命技'}「${k.n}」${PACT[s][1]}`;
 function status(p) {
   const st = []; if (p.v.fac && !p.veil) st.push(`现在是${p.v.fac}势力，只有${p.v.fac}势力技生效`); if (p.veil) st.push('隐匿中：没有技能和体力值，自己的回合开始时，或要扣减体力时登场，那次扣减会被防止'); if (p.judge.length) st.push('判定区有' + p.judge.map(j => `【${KINDS[CD.jk(j)].n}】`).join('')); if (p.link) { const l = G.ps.filter(q => q !== p && q.alive && q.link); st.push(`【${KINDS.cable.n}】横置中：受到火焰或雷电伤害后解开，${l.length ? '并把伤害传给' + l.map(q => q === me ? '你' : q.n).join('、') : '再有别人横置，伤害就会传过去'}`); } if (p.h.clan) { const l = G.ps.filter(q => q !== p && q.alive && q.h.clan === p.h.clan); st.push(`${p.h.clan}一族：${l.length ? '同场的同族有' + l.map(q => q === me ? '你' : q.n).join('、') : '场上没有其他同族'}`); } if (p.stun) st.push('翻面中：下个回合跳过，并翻回正面'); for (const [k, x] of pacts(p)) st.push(pactSay(k, x)); for (const [k, M] of marks(p)) st.push(M.say(p.m[k]));
-  if (p.t.only) st.push('本回合只能对' + p.t.only.map(t => t.n).join('、') + '用牌'); const ban = Object.keys(p.ban).filter(s => p.ban[s]).map(s => CD.SLOTS[s]); if (ban.length) st.push('没有' + ban.join('、') + '栏');
+  if (p.t.only) st.push('本回合只能对' + p.t.only.map(t => t.n).join('、') + '用牌'); const ban = Object.keys(p.ban).filter(s => p.ban[s] && p.ban[s] !== 'mech').map(s => CD.SLOTS[s]); if (ban.length) st.push('没有' + ban.join('、') + '栏');
   return st;
 }
 function detail(p) {
@@ -665,7 +665,7 @@ function answer(v) { if (!pinned) tipHide(); const r = req; if (!r) return; req 
 const rival = (r, l, c) => r.kin && l.find(x => x !== c && r.kin[r.list.indexOf(x)] === r.kin[r.list.indexOf(c)]);
 /* 弹层里的牌按现在在哪分组，每组一个底色：手牌、装备区、判定区；别处的牌（弃牌堆、角色牌上的）不标 */
 const ZONES = [['hand', '手牌'], ['gear', '装备区'], ['judge', '判定区'], ['', '']];
-const zoneOf = c => G.ps.some(p => p.hand.includes(c)) ? 0 : G.ps.some(p => G.eqs(p).includes(c)) ? 1 : G.ps.some(p => p.judge.some(j => j.c === c)) ? 2 : 3;
+const zoneOf = c => G.ps.some(p => p.hand.includes(c)) ? 0 : G.ps.some(p => G.eqs(p).includes(c)) ? 1 : G.ps.some(p => p.judge.some(j => j.c === c) || G.mech(p, 'j').some(x => x.c === c)) ? 2 : G.ps.some(p => G.mech(p).some(x => CD.SLOTS[x.at] && x.c === c)) ? 1 : 3;
 function tray() { // 不在手牌里的牌，用弹层挑；要选几张都在这一个弹层里选完
   const r = req; r.tray = true; const pick = r.t === 'pick', one = pick && !r.n, min = pick ? r.n || 1 : r.min, max = pick ? r.n || 1 : r.max, backs = pick ? Array.from({length: r.hand}, () => ({})) : [], zs = new Map([...backs.map(c => [c, 0]), ...(pick ? r.eq : r.list).map(c => [c, zoneOf(c)])]), all = [...zs.keys()].sort((a, b) => zs.get(a) - zs.get(b)); let S = only(r) ? r.list.slice() : [];
   const face = c => { const i = all.indexOf(c), h = backs.includes(c) ? `<button class="card back" data-i="${i}" aria-label="一张手牌"></button>` : cardHTML(c, '', 'button', `data-i="${i}"`); return r.by ? `<span class="own">${h}<em>${r.by[r.list.indexOf(c)]}</em></span>` : h; };
@@ -686,17 +686,17 @@ function state() {
   if (r.t === 'yes') return {...o, title: r.title, ok: true};
   if (r.t === 'cards') return {...o, cards: r.list, title: r.title, sub: r.pool ? '点台面上亮着的牌。' : '', ok: sel.cards.length >= r.min && sel.cards.length <= r.max, max: r.max};
   if (r.t === 'option') return {...o, title: r.title};
-  if (r.t === 'targets') return {...o, targets: r.list, title: r.title, ok: sel.targets.length >= r.min, tmax: r.max};
+  if (r.t === 'targets') return {...o, targets: r.list, title: r.title, ok: sel.targets.length >= r.min && !(r.sole && G.sole(sel.targets)), tmax: r.max};
   if (r.t === 'give') { const cs = sel.cards, [q] = sel.targets, left = r.n - cs.length; return {...o, cards: r.list, targets: r.to, max: r.n, tmax: 1, title: r.title, ok: !left && !!q, sub: !left && q ? (r.say || '把#交给@。').replace('#', cs.map(c => kn(c.k)).join('')).replace('@', q.n) : left ? `${cs.length || q ? '再选' : '选'} ${left} 张手牌${q ? '' : '和一名角色'}。` : '再选一名角色。'}; }
   if (r.t !== 'play') return o;
   if (sel.skill) { const s = sel.skill, a = s.act, c = a.cards, t = a.targets, cmin = c ? num(c.min, G, me) : 0, cmax = c ? num(c.max, G, me) : 0, tmin = t ? num(t.min, G, me, sel.cards) : 0, tmax = t ? num(t.max, G, me, sel.cards) : 0; o.max = c ? cmax : 0; o.tmax = tmax; o.title = `「${s.n}」`; o.sub = ([cmax ? `选 ${span(cmin, cmax)} 张牌` : '', t && (tmax || !cmin) ? `选 ${span(tmin, tmax)} 名角色` : ''].filter(Boolean).join('，再') || '按确定发动') + '。' + (TOUCH ? '点上面的' : '指着') + '技能名看说明。';
-    if (c) o.cards = me.hand.filter(x => c.f(G, me, x)); if (t && tmax && sel.cards.length >= cmin) o.targets = G.alive().filter(q => t.f(G, me, q, sel.cards)); o.ok = sel.cards.length >= cmin && sel.targets.length >= tmin && sel.targets.length <= tmax && (!a.valid || a.valid(G, me, sel.cards, sel.targets)); return o; }
+    if (c) o.cards = me.hand.filter(x => c.f(G, me, x)); if (t && tmax && sel.cards.length >= cmin) o.targets = G.alive().filter(q => t.f(G, me, q, sel.cards)); o.ok = sel.cards.length >= cmin && sel.targets.length >= tmin && sel.targets.length <= tmax && !(a.hit && G.sole(sel.targets)) && (!a.valid || a.valid(G, me, sel.cards, sel.targets)); return o; }
   o.cards = me.hand.filter(c => G.usable(me, c)); o.max = 1; const c = sel.cards[0];
   if (sel.peek && !c) return {...o, title: `${kn(sel.peek.k)}现在不能用`, sub: G.why(me, sel.peek) + '。'};
   if (sel.why && !c) return {...o, title: `「${sel.why.n}」${sel.why.act ? '现在不能用' : '不用点'}`, sub: G.whySkill(me, sel.why) + '。'};
   if (endArm && !c) return {...o, title: '还有牌能用，真的结束？', sub: '再点一次就结束回合，点牌可以接着出。'};
   if (!c) return {...o, title: '轮到你出牌', sub: o.cards.length ? '选一张亮着的牌，或点金色的技能。' : '没有能用的牌了，可以结束回合。'};
-  const k = G.kind(me, c), sp = G.spec(me, c, k); o.title = `【${KINDS[k].n}】`; o.sub = KINDS[k].d; if (sp.auto) o.ok = true; else { o.targets = sp.list; o.tmax = sp.max; o.ok = sel.targets.length >= sp.min && sel.targets.length <= sp.max; } return o;
+  const k = G.kind(me, c), sp = G.spec(me, c, k); o.title = `【${KINDS[k].n}】`; o.sub = KINDS[k].d; if (sp.auto) o.ok = true; else { o.targets = sp.list; o.tmax = sp.max; o.ok = sel.targets.length >= sp.min && sel.targets.length <= sp.max && !G.sole(sel.targets); if (G.sole(sel.targets)) o.sub = `${sel.targets[0].n}翻面时不能是唯一目标，再选一名。`; } return o;
 }
 function autoTarget() { const s = state(); if (req && req.t === 'play' && !sel.targets.length && s.targets.length === 1 && s.tmax >= 1) sel.targets = s.targets.slice(); }
 function clickCard(c) { if (!req || !sel || req.tray) return; endArm = false; const s = state(); let snd = 'pick'; if (sel.cards.includes(c)) { sel.cards = sel.cards.filter(x => x !== c); snd = 'drop'; } else if (s.cards.includes(c)) { const x = rival(req, sel.cards, c); if (x) sel.cards[sel.cards.indexOf(x)] = c; else if (s.max === 1) sel.cards = [c]; else if (sel.cards.length < s.max) sel.cards.push(c); else return; } else { if (req.t === 'play' && !sel.skill) { sel = {cards: [], targets: [], skill: null, peek: c}; SND.play('nope'); render(); } return; } sel.peek = sel.why = null; SND.play(snd); if (req.t === 'play' && !(sel.skill && sel.skill.act.valid)) sel.targets = []; autoTarget(); render(); }
