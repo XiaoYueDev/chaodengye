@@ -815,7 +815,8 @@ function render() {
   $('mine').className = req ? 'need' : '';
   // 技能与装备
   const as = me.alive ? G.actives(me) : [];
-  put($('skills'), as.map(k => `<button data-s="${k.id}">${k.once ? `<i class="seal">限</i>` : ''}${k.n}</button>`).join('') + (me.alive ? G.eqs(me).map(c => `<span class="eqp" data-k="${c.k}">${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('') : ''));
+  const line = (c, h) => h && `<div class="${c}">${h}</div>`; put($('skills'), line('skr', as.map(k => `<button data-s="${k.id}">${k.once ? `<i class="seal">限</i>` : ''}${k.n}</button>`).join('')) + line('eqr', me.alive ? G.eqs(me).map(c => `<span class="eqp" data-k="${c.k}">${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('') : ''));
+  oneLine();
   for (const b of $('skills').querySelectorAll('[data-s]')) { const k = as.find(x => x.id === b.dataset.s), ok = play && G.skillOk(me, k); b.className = (ok ? 'use ' : '') + (CD.skillState(G, me, k) === 'spent' ? 'spent ' : '') + (k.fac && k.fac !== facOf(me) ? 'idle ' : '') + (sel && sel.skill === k ? 'on' : ''); b.onclick = () => { endArm = false; if (!ok) { if (!play) { detail(me); return; } sel = {cards: [], targets: [], skill: null, why: k}; SND.play('nope'); render(); return; } sel = {cards: [], targets: [], skill: sel.skill === k ? null : k}; SND.play('pick'); autoTarget(); render(); }; }
   hand(s);
   /* 【开市】在台面上直接挑 */
@@ -833,6 +834,15 @@ function render() {
   fit(); const y = box(seats[me.i]).top, mv = Math.abs(y - meTop) > 2; meTop = y; drawArrows(ar, mv && arrows.size > 0); /* 操作区变高变矮，自己的头像会跟着挪，箭头重画 */ $('played').classList.toggle('old', play);
   tipSync(); caught();
 }
+/* 手机上技能一行、装备一行，都不换行，免得操作区变高挤掉台面：放不下先收紧留白，再缩小字号（样式里的尺寸都用 em，跟着字号走） */
+function oneLine() {
+  for (const r of $('skills').children) {
+    const key = innerWidth > 820 ? '' : `${r.clientWidth},${r.textContent}`; if (r._key === key) continue; r._key = key; r.classList.remove('tight'); r.style.fontSize = ''; if (!key) continue;
+    const need = () => box(r.lastChild).right - box(r).left, W = box(r).width + .5; if (need() <= W) continue; r.classList.add('tight');
+    for (let f = parseFloat(getComputedStyle(r).fontSize); need() > W && f > 9; ) { f = Math.max(9, Math.min(f - .25, Math.floor(f * W / need() * 4) / 4)); r.style.fontSize = f + 'px'; }
+  }
+}
+document.fonts?.addEventListener?.('loadingdone', () => { for (const r of $('skills').children) r._key = null; if (G) oneLine(); });
 /* 手牌：每张牌的元素一直留着，新牌滑入，其余的牌平移让位 */
 function hand(s) {
   const h = $('hand'), order = Object.keys(KINDS), list = me.hand.slice().sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k) || a.h - b.h), old = new Map(); for (const [c, el] of cardEl) old.set(c, el.offsetLeft);
