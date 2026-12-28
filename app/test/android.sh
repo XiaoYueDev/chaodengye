@@ -29,9 +29,9 @@ sleep 15; shot home
 tap '^开始一局$'; sleep 4; shot role
 tap '^去选角色$'; sleep 4; shot pick
 tap '^就选这位$'; sleep 12; shot game
-# 手机上“托管”收在“更多”里，所以认“离开”和“牌堆”；对局一直在动，读一次可能读不到，多试几次
+# 手机上“托管”收在“更多”里，所以认“离开”和“更多”；对局一直在动，读一次可能读不到，多试几次
 in=; for _ in $(seq 12); do adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true; adb exec-out cat /sdcard/u.xml > "$out/ui.xml" || true
-  grep -q '离开' "$out/ui.xml" && grep -q '牌堆' "$out/ui.xml" && { in=1; break; }; sleep 3; done
+  grep -q '离开' "$out/ui.xml" && grep -q '更多' "$out/ui.xml" && { in=1; break; }; sleep 3; done
 echo "画面上的字：$(grep -oE ' (text|content-desc)="[^"]+"' "$out/ui.xml" | cut -d'"' -f2 | head -60 | tr '\n' ' ')"
 shot game2; [ -n "$in" ] || { echo 没进到对局; exit 1; }
 adb logcat -d > "$out/logcat.txt"

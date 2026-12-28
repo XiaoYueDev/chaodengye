@@ -41,7 +41,7 @@ jobs:
       matrix:
         include:
           - {name: Windows, os: windows-latest, flag: --win, ext: exe}
-          - {name: 苹果电脑, os: macos-latest, flag: --mac, ext: dmg}
+          - {name: 苹果电脑, os: macos-15, flag: --mac, ext: dmg}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
