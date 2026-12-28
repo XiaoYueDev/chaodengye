@@ -34,8 +34,9 @@ in=; for _ in $(seq 12); do adb shell rm -f /sdcard/u.xml; adb shell uiautomator
   grep -q '离开' "$out/ui.xml" && grep -q '更多' "$out/ui.xml" && { in=1; break; }; sleep 3; done
 echo "画面上的字：$(grep -oE ' (text|content-desc)="[^"]+"' "$out/ui.xml" | cut -d'"' -f2 | head -60 | tr '\n' ' ')"
 shot game2; [ -n "$in" ] || { echo 没进到对局; exit 1; }
+# 只认本游戏的崩溃；读画面用的系统工具自己也偶尔会崩，不算
 adb logcat -d > "$out/logcat.txt"
-if grep -E "FATAL EXCEPTION|Process $id .*died" "$out/logcat.txt"; then echo 崩溃了; exit 1; fi
-if grep -E 'Capacitor/Console.*(Uncaught|Error)' "$out/logcat.txt"; then echo 网页报错; exit 1; fi
+if grep -E "AndroidRuntime: Process: $id|Process $id .*died" "$out/logcat.txt"; then echo 崩溃了; exit 1; fi
+if grep -E '(Capacitor/Console|chromium).*(Uncaught|Error:)' "$out/logcat.txt"; then echo 网页报错; exit 1; fi
 [ -n "$(adb shell pidof $id)" ] || { echo 没在运行; exit 1; }
 echo 通过
