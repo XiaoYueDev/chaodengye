@@ -47,7 +47,7 @@ flowchart LR
 | 联机，或技能让牌、标记留在角色身上 | 在 `online` 分支上先 `(cd server && npm ci)`，再 `node test/room.js 40` 和 `node test/online.js 3` |
 | 音效，或加了新牌、新角色 | `node test/sound.js`、`node test/battle.js` |
 | 语音、台词，或改了技能的发动说明 | `node test/speech.js` |
-| 界面，或加了新角色 | `node test/browser.js 5`，自动随机点完 5 局，查报错和卡住 |
+| 界面，或加了新角色 | `node test/browser.js 5`，自动随机点完 5 局，查报错和卡住；`node test/touch.js`，查说明气泡的点按和长按 |
 
 `browser.js` 和 `online.js` 要用浏览器，先装一次 Playwright；其余的只要有 Node.js：
 
