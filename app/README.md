@@ -4,7 +4,7 @@
 
 | 平台 | 外壳 | 产物 |
 | --- | --- | --- |
-| Windows、苹果电脑 | Electron，见 `desktop/main.js`、`electron-builder.js` | `.exe`、`.dmg` |
+| Windows、苹果电脑 | Electron，见 `desktop/main.js`、`desktop/builder.js` | `.exe`、`.dmg` |
 | 安卓 | Capacitor，见 `android/`、`capacitor.config.json` | `.apk` |
 
 ## 出一个新版本
@@ -40,6 +40,6 @@ git tag v0.2.0 && git push origin v0.2.0
 ```sh
 cd app && npm ci && node scripts/www.js
 npx electron .                    # 直接打开电脑版
-npx electron-builder --win        # 或 --mac，产物在 dist/
+npx electron-builder --config desktop/builder.js --win        # 或 --mac，产物在 dist/
 npx cap sync android && cd android && ./gradlew assembleRelease   # 需要 Java 21 和安卓 SDK
 ```

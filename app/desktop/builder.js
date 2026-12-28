@@ -4,7 +4,7 @@ module.exports = {
   productName: '潮灯夜',
   copyright: '潮灯夜 © XiaoYueDev',
   extraMetadata: process.env.VERSION ? {version: process.env.VERSION} : {},
-  files: ['desktop/**', 'www/**', 'package.json'],
+  files: ['desktop/main.js', 'www/**', 'package.json'],
   directories: {output: 'dist', buildResources: 'build'},
   electronLanguages: ['zh-CN', 'zh_CN', 'en-US', 'en'],
   publish: null,

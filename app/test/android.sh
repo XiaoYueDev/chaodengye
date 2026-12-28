@@ -2,14 +2,16 @@
 # 在模拟手机上装安装包，点进一局，截图并查崩溃。bash test/android.sh 安装包 截图目录
 set -euo pipefail
 apk=$1; out=$2; id=io.github.xiaoyuedev.chaodengye; mkdir -p "$out"
+export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 sdk=$ANDROID_HOME; bin=$sdk/cmdline-tools/latest/bin; img='system-images;android-35;google_apis;x86_64'
-(yes || true) | "$bin/sdkmanager" --install platform-tools emulator "$img" > /dev/null
+(yes 2>/dev/null || true) | "$bin/sdkmanager" --install platform-tools emulator "$img" > /dev/null
+"$sdk/emulator/emulator" -accel-check || true
 echo no | "$bin/avdmanager" create avd -f -n cdy -k "$img" -d pixel_6
 "$sdk/emulator/emulator" -avd cdy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$out/emulator.log" 2>&1 & emu=$!
 adb() { "$sdk/platform-tools/adb" "$@"; }
-trap 'adb emu kill || true; wait $emu || true' EXIT
-timeout 300 "$sdk/platform-tools/adb" wait-for-device
-for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+trap 'c=$?; [ $c = 0 ] || tail -40 "$out/emulator.log"; adb emu kill || true; wait $emu || true; exit $c' EXIT
+for _ in $(seq 200); do kill -0 $emu 2>/dev/null || { echo 模拟手机没启动; exit 1; }; [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo 模拟手机开机超时; exit 1; }
 adb install "$apk"; adb logcat -c; adb shell am start -W -n $id/.MainActivity
 shot() { adb exec-out screencap -p > "$out/$1.png"; }
 # 按文字找按钮再点：网页里的字会出现在系统的无障碍信息里
@@ -22,11 +24,13 @@ for n in re.findall(r'<node [^>]*>', s):
     b = list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()))
     if re.search(sys.argv[2], t) and b[2] > b[0] and b[3] > b[1]: print((b[0] + b[2]) // 2, (b[1] + b[3]) // 2); break
 P
-); [ -n "$xy" ] && { adb shell input tap $xy; return; }; sleep 3; done; echo "没找到按钮：$1"; shot missing; return 1; }
+); [ -n "$xy" ] && { adb shell input tap $xy; echo "点了 $1（$xy）"; return; }; sleep 3; done; echo "没找到按钮：$1"; shot missing; return 1; }
 sleep 15; shot home
 tap '^开始一局$'; sleep 4; shot role
 tap '^去选角色$'; sleep 4; shot pick
 tap '^就选这位$'; sleep 12; shot game
+adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true; adb exec-out cat /sdcard/u.xml > "$out/ui.xml"
+grep -q '托管' "$out/ui.xml" || { echo 没进到对局; exit 1; }; echo "对局画面上的字：$(grep -oE ' text="[^"]+"' "$out/ui.xml" | cut -d'"' -f2 | head -40 | tr '\n' ' ')"
 adb logcat -d > "$out/logcat.txt"
 if grep -E "FATAL EXCEPTION|Process $id .*died" "$out/logcat.txt"; then echo 崩溃了; exit 1; fi
 if grep -E 'Capacitor/Console.*(Uncaught|Error)' "$out/logcat.txt"; then echo 网页报错; exit 1; fi
