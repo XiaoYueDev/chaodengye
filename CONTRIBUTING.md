@@ -1,6 +1,6 @@
 # 共创指南
 
-设计角色、报告问题、提建议，都不用写代码，[选一张表填](https://github.com/cg1334931062-dotcom/chaodengye/issues/new/choose)就行。要改代码，从[改代码的步骤](#改代码的步骤)看起。
+设计角色、报告问题、提建议，都不用写代码，[选一张表填](https://github.com/XiaoYueDev/chaodengye/issues/new/choose)就行。要改代码，从[改代码的步骤](#改代码的步骤)看起。
 
 ## 先看三条约定
 
@@ -10,7 +10,7 @@
 
 ## 设计一名角色
 
-在[角色设计表](https://github.com/cg1334931062-dotcom/chaodengye/issues/new?template=hero.yml)里写下面这些：
+在[角色设计表](https://github.com/XiaoYueDev/chaodengye/issues/new?template=hero.yml)里写下面这些：
 
 | 要写的 | 说明 |
 | --- | --- |
