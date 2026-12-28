@@ -2,6 +2,7 @@
 const {_electron} = require('playwright-core'), path = require('path'), fs = require('fs'), [exe, dir] = process.argv.slice(2);
 (async () => {
   fs.mkdirSync(dir, {recursive: true}); const errs = [], app = await _electron.launch({executablePath: path.resolve(exe), args: process.env.CI && process.platform === 'linux' ? ['--no-sandbox'] : [], timeout: 120000}), pg = await app.firstWindow({timeout: 120000});
+  await pg.waitForLoadState('load'); // 等第一次载完再重新载入一遍来查：载到一半就重来，会把中断的请求误当成取不到
   pg.on('pageerror', e => errs.push(e.stack)); pg.on('console', m => m.type() === 'error' && errs.push(m.text()));
   pg.on('requestfailed', r => errs.push('没取到 ' + r.url())); pg.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
   pg.setDefaultTimeout(60000); await pg.reload(); await pg.waitForSelector('#btnPick'); await pg.waitForTimeout(3000); await pg.screenshot({path: path.join(dir, 'home.png')});
