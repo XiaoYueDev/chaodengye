@@ -29,7 +29,7 @@ cd server && npm ci && node index.js
 需要一台有 Caddy 的 Linux 服务器，和一个指向它的域名。用 root 运行：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/cg1334931062-dotcom/chaodengye/online/server/install.sh | bash -s -- 你的域名
+curl -fsSL https://raw.githubusercontent.com/XiaoYueDev/chaodengye/online/server/install.sh | bash -s -- 你的域名
 ```
 
 它把所有东西放在 `/opt/chaodengye`，以低权限用户运行，在 Caddy 配置末尾追加一段。之后每 5 分钟查一次 `online` 分支，没人在玩时自动换成新版，起不来就退回旧版。

@@ -6,7 +6,7 @@
 set -euo pipefail
 main() { # 整个包成函数：用 curl | bash 运行时，等下载完整了才开始执行
 HOST=${1:-}; BRANCH=${BRANCH:-online}; PORT=${PORT:-18080}; CF=${CADDYFILE:-/etc/caddy/Caddyfile}
-REPO=cg1334931062-dotcom/chaodengye; NODE=v24.24.0; DIR=/opt/chaodengye; ME=chaodengye
+REPO=XiaoYueDev/chaodengye; NODE=v24.24.0; DIR=/opt/chaodengye; ME=chaodengye
 say() { echo "== $*"; }; die() { echo "!! $*" >&2; exit 1; }
 [[ $HOST =~ ^[a-z0-9.-]+\.[a-z0-9-]+$ ]] || die '用法：bash install.sh 域名'
 [ "$(id -u)" = 0 ] || die '要用 root 运行'
@@ -67,7 +67,7 @@ cat > $DIR/update.sh <<'U'
 # 查 GitHub 上有没有新版本。有人在玩就先不换；换上后起不来就退回旧版
 set -euo pipefail
 D=/opt/chaodengye; . $D/conf; export PATH=$D/node/bin:$PATH; exec 9>$D/lock; flock -n 9 || exit 0
-NEW=$(curl -fsS -m 30 -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$REPO/commits/$BRANCH"); [[ $NEW =~ ^[0-9a-f]{40}$ ]] || exit 1
+NEW=$(curl -fsSL -m 30 -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$REPO/commits/$BRANCH"); [[ $NEW =~ ^[0-9a-f]{40}$ ]] || exit 1
 OLD=$(readlink $D/app || true); [ "$OLD" = "$D/releases/$NEW" ] && exit 0; [ "$NEW" = "$(cat $D/bad 2>/dev/null || true)" ] && exit 0
 busy() { curl -fs -m 5 http://127.0.0.1:$PORT/health | grep -qv '"people":0'; }
 if [ -n "$OLD" ] && busy; then echo '有人在玩，下次再更新'; exit 0; fi
