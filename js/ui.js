@@ -53,7 +53,7 @@ function justify() {
     p.classList.add('set'); p.innerHTML = h;
   }
 }
-const TUNE = {home: 'main', world: 'main', lobby: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里不放歌
+const TUNE = {home: 'main', world: 'main', lobby: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里的配乐由 js/battle.js 按局势换
 const VERSE = 16.2; // 《同上灯楼》第 18 秒开口唱。选将时间短，跳过前奏，从开口前一小节放起
 const show = id => { SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -246,7 +246,7 @@ function bindVol(el) {
   for (const x of el.querySelectorAll('[data-v]')) { x.oninput = () => { opt[x.dataset.v] = x.value / 100; SND.level(x.dataset.v, x.value / 100); store.set('opt', opt); }; x.onchange = () => { if (x.dataset.v === 'fx') SND.play('hit-blade'); if (x.dataset.v === 'voice') VO.say('axu/enter'); }; }
   return turn;
 }
-const SONGS = '<p class="lead">首页和世界故事放的是主题曲《再借一年》，选角色和角色介绍放的是群像曲《同上灯楼》。</p>';
+const SONGS = '<p class="lead">首页和世界故事放的是主题曲《再借一年》，选角色和角色介绍放的是群像曲《同上灯楼》。对局里有六首配乐，跟着局势换。</p>';
 async function sounds() {
   const el = $('rp'); el.innerHTML = '<p class="lead">正在取声音…</p>'; await SND.load(); if (!el.isConnected || !$('rt').querySelector('[data-t=snd][aria-selected=true]')) return;
   const {V, SIG} = CD.VOICE, pic = k => { const x = SPIC[k] || k.replace(/^(hit|eq)-/, ''); return KINDS[x] ? ART.icon(x) : ic(SIC[k] || 'play'); }, by = {}; for (const [k, v] of Object.entries(V)) if (!k.startsWith('sk:')) (by[v.g] ||= []).push(`<button data-k="${k}">${pic(k)}<b>${v.n}</b></button>`);
@@ -410,7 +410,7 @@ function start(heroId) {
 /* 摆好桌子：seat 是自己的座位，永远画在下方，其他人按行动顺序排 */
 function table(g, seat) {
   const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); if (!g.round) VO.enter((me.veil || me.h).id);
-  show('game'); setBtns(); $('played').innerHTML = ''; $('lines').innerHTML = ''; judging = null; heldBy = new Map(); $('hand').innerHTML = ''; now = castBy = lastSk = reel = null; acts = []; reels = []; heard = 0; beat = CD.beat(); arrows = new Map(); cardEl = new Map(); from = null;
+  show('game'); SND.begin(n, g.ps.filter(p => p.alive).length); setBtns(); $('played').innerHTML = ''; $('lines').innerHTML = ''; judging = null; heldBy = new Map(); $('hand').innerHTML = ''; now = castBy = lastSk = reel = null; acts = []; reels = []; heard = 0; beat = CD.beat(); arrows = new Map(); cardEl = new Map(); from = null;
   $('seats').innerHTML = ''; $('me').innerHTML = ''; seats = g.ps.map((p, i) => { const at = (i - seat + n) % n, el = document.createElement('div'); el.className = 'seat'; el.dataset.p = i; el.tabIndex = 0; el.setAttribute('role', 'button');
     el.innerHTML = `<div class="fl"><div class="por"></div><div class="bk"></div><div class="wx"><i class="fog"></i><i class="famine"></i><i class="storm"></i></div></div>${ROPE}<div class="jz"></div><button class="role" data-r="${i}" aria-label="身份标记"></button><div class="tags"></div><div class="eqs"></div><div class="nm"><div class="n1"><b></b><span class="hc"></span></div><div class="n2"><span class="pips"></span><span class="far"></span></div></div>`;
     if (at) { const [x, y] = POS[n - 1][at - 1]; el.style.left = x + '%'; el.style.top = y + '%'; el.style.gridArea = CELL[n - 1][at - 1]; if (x > 70) el.classList.add('r'); $('seats').append(el); } else $('me').append(el);
@@ -860,6 +860,7 @@ function seek() {
   if (!l.some(e => e.offsetLeft >= a - 4 && e.offsetLeft + step * .9 <= b)) slide(l[0].offsetLeft - 48);
 }
 function result() {
+  SND.end();
   const w = G.won(me), even = G.over.side === 'draw'; if (req) { req = null; } rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); SND.play(even ? 'even' : w ? 'win' : 'fail'); const star = !even && (w ? me : G.ps.find(p => G.won(p) && p.alive) || G.ps.find(p => G.won(p))); VO.say(even ? ['n/even'] : ['n/end-' + G.over.side, star ? hd(star).id + '/win' : '', w ? 'n/win' : 'n/lose'], {add: true}); if (G.over.side === 'keeper') sky(1);
   /* 先看谁赢：胜方放大排在前面，出局的人只要阵营赢了也算；存活与否只作小字 */
   const SIDE = {keeper: '掌灯人一方', snuff: '熄灯客', loner: '独行者'}, win = G.ps.filter(p => G.won(p)), rest = G.ps.filter(p => !G.won(p)), nm = p => `<b>${hd(p).n}${p === me ? '<u>你</u>' : net && net.name(p.i) ? `<u>${net.name(p.i)}</u>` : ''}</b>`, rn = p => `<span class="rn">${mark(p.role)}${ROLES[p.role].n}</span>`, kd = p => `<span class="kd">${ic('sword')}${p.dealt}${ic('out')}${p.kills}</span>`, out = p => p.alive ? '' : '<em class="ko">出局</em>';

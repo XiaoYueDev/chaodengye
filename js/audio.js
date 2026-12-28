@@ -1,4 +1,4 @@
-/* 声音：对局里的背景音乐实时合成；首页、世界故事、角色介绍放 music/ 里的两首歌。音效的配方在 sounds.js，首页载完才取，第一次点击后趁空闲逐个合成好。
+/* 声音：对局配乐断网时实时合成；首页、世界故事、角色介绍放 music/ 里的两首歌。音效的配方在 sounds.js，首页载完才取，第一次点击后趁空闲逐个合成好。
    线路：音效 → 左右声道 → 音效音量 →（一份进混响）→ 压缩器 → 总开关；音乐 → 音乐音量 → 遇到大动静时自动让一让 → 总开关。 */
 (function (root) {
 'use strict';
@@ -20,7 +20,7 @@ function init() {
     const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = .42; fb.gain.value = .34; W.music.connect(dl); dl.connect(fb); fb.connect(dl); fb.connect(W.duck);
     // 潮声：缓慢起伏的滤波噪声
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); n.buffer = noiseBuf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = .035; l.frequency.value = .09; lg.gain.value = .022; l.connect(lg); lg.connect(g.gain); n.connect(f); f.connect(g); g.connect(W.tide); n.start(); l.start();
-    setInterval(tick, 480); load().then(brew); sing();
+    setInterval(tick, 480); load().then(brew); sing(); if (due) begin(...due);
   }
   wake();
 }
@@ -31,7 +31,22 @@ if (!node) { document.addEventListener('visibilitychange', () => { if (!ac) retu
 /* ---------- 音乐：五声音阶随机游走，每八拍落回主音 ---------- */
 function tone(f, t, dur, v, type) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(W.music); o.start(t); o.stop(t + dur + .05); }
 const SC = [146.8, 174.6, 196, 220, 261.6, 293.7, 349.2, 392, 440, 523.3]; let pos = 4;
-function tick() { if (held || tune && !sad.has(tune) || !on || !vol.music || document.hidden || ac.state !== 'running') return; const b = step++ % 16, t = now() + .02; if (b === 0) { tone(73.4, t, 3.4, .5, 'sine'); pos = [2, 4, 5][step % 3]; } if (b === 8) tone([98, 110, 87.3][(step >> 4) % 3], t, 3, .42, 'sine');
+let match = null, finished = false, due = null;
+/* left：现在还剩几个人，联机断线回来时会少于 total。声卡要等第一次点按才有，没有就先记着，init 里补上 */
+function begin(total, left = total) {
+  end(); finished = false;
+  if (!ac) { due = [total, left]; return; }
+  if (!CD.battle) return;
+  match = CD.battle(ac, W.song, fetchSong, total, left);
+  if (on && vol.music) match.step();
+  if (on && vol.fx) loadTable();
+}
+function end() { if (match) match.stop(); match = null; due = null; finished = true; }
+function tick() {
+  if (match && on && vol.fx) loadTable();
+  if (match && on && vol.music && !document.hidden) match.step();
+  if (match?.playing || (finished && !tune)) return;
+  if (held || tune && !sad.has(tune) || !on || !vol.music || document.hidden || ac.state !== 'running') return; const b = step++ % 16, t = now() + .02; if (b === 0) { tone(73.4, t, 3.4, .5, 'sine'); pos = [2, 4, 5][step % 3]; } if (b === 8) tone([98, 110, 87.3][(step >> 4) % 3], t, 3, .42, 'sine');
   if (b % 2 === 0 ? Math.random() < .68 : Math.random() < .2) { pos = Math.max(0, Math.min(9, pos + [-2, -1, -1, 1, 1, 2][Math.random() * 6 | 0])); tone(SC[pos], t, 1.7, .3, 'triangle'); tone(SC[pos] * 2, t, .7, .07, 'sine'); } }
 /* ---------- 歌：哪一页放哪首由 ui.js 定，换页时淡入淡出，回来接着上次的地方唱。取不到就退回合成的音乐 ---------- */
 let tune = '', cur = null, held = false; const spot = {}, sad = new Set(), getting = new Map(), raw = new Map(), tideV = () => tune && !sad.has(tune) ? 0 : .7 * curve(vol.music);
@@ -46,7 +61,7 @@ function sing() {
     .catch(() => { if (tune === k) hush(); sad.add(k); W.tide.gain.setTargetAtTime(tideV(), now(), .4); });
 }
 /* from：不接着上次，改从第几秒唱起 */
-function song(k, from) { if (from != null) { if (cur && cur.k === k) hush(); spot[k] = from; if (k === tune) sing(); } if (k === tune) return; tune = k; sad.delete(k); sing(); }
+function song(k, from) { if (k && (match || due)) end(); if (from != null) { if (cur && cur.k === k) hush(); spot[k] = from; if (k === tune) sing(); } if (k === tune) return; tune = k; sad.delete(k); sing(); }
 /* 人物展览用：again 从头放；at 放到第几秒（没在放是 null）；hold 停住，松开后接着放；quiet 这首歌现在出不了声 */
 function again(k) { if (cur && cur.k === k) hush(); spot[k] = 0; if (k === tune) sing(); else song(k); }
 const at = k => cur && cur.k === k ? Math.max(0, now() - cur.at) % cur.d : null, quiet = k => !ac || !on || !vol.music || sad.has(k);
@@ -64,17 +79,125 @@ function brew() { // 每次只合成一条，不卡画面
   if (brewing || !ac || !CD.VOICE) return; if (!brew.all) { brew.all = true; for (const [k, v] of Object.entries(CD.VOICE.V)) for (let i = 0; i < v.k; i++) queue.push([k, i]); }
   brewing = true; const go = () => { const x = queue.shift(); if (!x) { brewing = false; return; } make(...x); setTimeout(go, 12); }; setTimeout(go, 200);
 }
+// 单声道音效合集，索引单位为 32 kHz 采样点。每条之间留 100 ms 防串音。
+// 尚未解码或离线时沿用原合成音，角色技能和登场始终使用原配方。
+const table = {
+  'hit-none': [0, 9600, 3],
+  'hit-blade': [38400, 24000, 3],
+  'hit-heavy': [120000, 14400, 3],
+  'hit-pole': [172800, 16000, 3],
+  'hit-bow': [230400, 16000, 3],
+  'hit-box': [288000, 12800, 3],
+  'hit-fan': [336000, 16000, 3],
+  'flame': [393600, 22400, 2],
+  'spark': [444800, 17600, 2],
+  'dodge': [486400, 11200, 3],
+  'soup': [529600, 30400, 2],
+  'edge': [596800, 27200, 2],
+  'salve': [657600, 30400, 2],
+  'dig': [724800, 19200, 2],
+  'snatch': [769600, 22400, 2],
+  'toss': [820800, 25600, 2],
+  'duel': [878400, 28800, 2],
+  'clash': [942400, 19200, 3],
+  'blaze': [1009600, 30400, 2],
+  'borrow': [1076800, 25600, 2],
+  'market': [1134400, 28800, 2],
+  'lantern': [1198400, 51200, 2],
+  'din': [1307200, 36800, 2],
+  'tide': [1387200, 44800, 2],
+  'cable': [1483200, 24000, 2],
+  'clear': [1537600, 41600, 2],
+  'fog': [1627200, 35200, 2],
+  'famine': [1704000, 24000, 2],
+  'storm': [1758400, 44800, 2],
+  'eq-blade': [1854400, 30400, 2],
+  'eq-frost': [1921600, 32000, 2],
+  'eq-heavy': [1992000, 25600, 2],
+  'eq-pole': [2049600, 22400, 2],
+  'eq-bow': [2100800, 24000, 2],
+  'eq-box': [2155200, 16000, 2],
+  'eq-fan': [2193600, 19200, 2],
+  'eq-mirror': [2238400, 32000, 2],
+  'eq-wood': [2308800, 16000, 2],
+  'eq-cape': [2347200, 19200, 2],
+  'eq-robe': [2392000, 24000, 2],
+  'eq-bell': [2446400, 38400, 2],
+  'eq-boots': [2529600, 16000, 2],
+  'hurt': [2568000, 9600, 3],
+  'hurt-cut': [2606400, 12800, 3],
+  'hurt-blunt': [2654400, 14400, 3],
+  'hurt-arrow': [2707200, 12800, 3],
+  'hurt-wave': [2755200, 20800, 2],
+  'hurt-din': [2803200, 12800, 2],
+  'hurt-fire': [2835200, 24000, 2],
+  'hurt-bolt': [2889600, 28800, 2],
+  'big': [2953600, 30400, 2],
+  'lose': [3020800, 20800, 2],
+  'heal': [3068800, 38400, 2],
+  'shield': [3152000, 32000, 2],
+  'shieldhit': [3222400, 22400, 2],
+  'block': [3273600, 19200, 2],
+  'miss': [3318400, 9600, 3],
+  'dying': [3356800, 36800, 2],
+  'die': [3436800, 76800, 2],
+  'my': [3596800, 35200, 2],
+  'round': [3673600, 64000, 2],
+  'draw': [3808000, 3520, 3],
+  'discard': [3828160, 4160, 3],
+  'move': [3850240, 8960, 2],
+  'flip': [3874560, 30400, 2],
+  'contest': [3941760, 22400, 2],
+  'cwin': [3992960, 22400, 2],
+  'close': [4044160, 19200, 2],
+  'pool': [4088960, 17600, 2],
+  'take': [4130560, 9600, 3],
+  'gift': [4168960, 22400, 2],
+  'bane': [4220160, 24000, 2],
+  'show': [4274560, 19200, 2],
+  'yes': [4319360, 44800, 2],
+  'no': [4415360, 32000, 2],
+  'mark': [4485760, 9600, 3],
+  'ask': [4524160, 19200, 1],
+  'askhit': [4546560, 19200, 1],
+  'win': [4568960, 96000, 1],
+  'fail': [4668160, 89600, 1],
+  'even': [4760960, 64000, 1],
+  'pick': [4828160, 2880, 3],
+  'drop': [4846400, 2880, 2],
+  'aim': [4858560, 9600, 2],
+  'ok': [4884160, 8000, 2],
+  'cancel': [4906560, 6400, 2],
+  'end': [4925760, 16000, 2],
+  'nope': [4964160, 6400, 2],
+  'judge': [4983360, 11520, 1],
+  'judged': [4998080, 11520, 1],
+  'fac': [5012800, 23040, 1],
+  'cast': [5039040, 11520, 1],
+  'pickcard': [5053760, 11520, 1],
+};
+let bank, pending = false, retryAt = 0;
+function loadTable() {
+  if (bank || pending || now() < retryAt) return;
+  pending = true;
+  fetchSong('table').then(b => { bank = b; }).catch(() => { retryAt = now() + 30; })
+    .finally(() => { pending = false; });
+}
 const live = [], last = new Map(); let turnOf = {};
 /* 放一声。同一声 70 毫秒内不重复；同时最多 7 声，再多就让最早的淡出 */
 function play(key, {v = 1, pan = 0, at = 0, room = 1, rate = 1} = {}) {
-  if (!ac || !on || !vol.fx || !CD.VOICE || document.hidden) return; const R = CD.VOICE.recipe(key); if (!R) return; const t = now() + .004 + at;
+  if (!ac || !on || !vol.fx || !CD.VOICE || document.hidden) return; const clip = bank && table[key];
+  const R = CD.VOICE.recipe(key) || (clip && {d: clip[1] / 32000, lv: -22}); if (!R) return; const t = now() + .004 + at;
   if (t - (last.get(key) ?? -9) < .07) return; last.set(key, t);
-  const n = R.k, i = n > 1 ? turnOf[key] = ((turnOf[key] ?? Math.random() * n | 0) + 1 + (n > 2 && Math.random() < .5)) % n : 0, s = ac.createBufferSource(), g = ac.createGain(); let out = g; // 变体轮着来，不连着放同一个
-  s.buffer = make(key, i); s.playbackRate.value = rate * (R.g === '角色技能' || n === 1 ? 1 : .97 + Math.random() * .06); g.gain.value = v * (.92 + Math.random() * .16); s.connect(g);
+  const n = clip ? clip[2] : R.k, i = n > 1 ? turnOf[key] = ((turnOf[key] ?? Math.random() * n | 0) + 1 + (n > 2 && Math.random() < .5)) % n : 0, s = ac.createBufferSource(), g = ac.createGain(); let out = g; // 变体轮着来，不连着放同一个
+  s.buffer = clip ? bank : make(key, i); s.playbackRate.value = rate * (R.g === '角色技能' || n === 1 ? 1 : .97 + Math.random() * .06); g.gain.value = v * (.92 + Math.random() * .16); s.connect(g);
   if (pan && ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(out); } out.connect(W.fx); if (room && R.g !== '点按') out.connect(W.room);
-  s.start(t); const me = {g, end: t + s.buffer.duration}; live.push(me); s.onended = () => { const j = live.indexOf(me); if (j >= 0) live.splice(j, 1); out.disconnect(); };
+  if (clip) s.start(t, (clip[0] + i * (clip[1] + 3200)) / 32000, clip[1] / 32000);
+  else s.start(t);
+  const me = {g, end: t + R.d}; live.push(me); s.onended = () => { const j = live.indexOf(me); if (j >= 0) live.splice(j, 1); out.disconnect(); };
   if (live.length > 7) { const x = live.shift(); x.g.gain.setTargetAtTime(0, now(), .04); }
-  if (R.lv >= -19 && v > .6) duck(.45, Math.min(1.6, R.d * .7));
+  if (['my', 'dying', 'die', 'win', 'fail', 'even'].includes(key)) duck(.44, 1.1);
+  else if (!match && R.lv >= -19 && v > .6) duck(.45, Math.min(1.6, R.d * .7));
 }
 
 /* ---------- 对局里发生的事 → 该放哪几声（[代号, 音量, 延后秒数]） ---------- */
@@ -103,10 +226,22 @@ function score(e, me) {
   }
   return out;
 }
-CD.AUDIO = {init, load, score, wire, duck, song, again, spot: at, hold, quiet, greet, get singing() { return cur ? cur.k : ''; }, port: () => ac && W ? {ac, W} : null, get vol() { return vol; }, get on() { return on; },
+// 保留 score 的完整事件映射供音效检查，实战再合并高频提示。
+function cues(e, me) {
+  const out = score(e, me);
+  if (['judge','judged','fac','cast','pick'].includes(e.t)) out.push([e.t === 'pick' ? 'pickcard' : e.t, .75, 0]);
+  return out.filter(([k,,dt]) => {
+    if (k === 'turn' || k === 'use') return false;
+    if (k === 'move') return !dt && (me === e.from || me === e.to);
+    if (k === 'draw' || k === 'discard') return !dt && me === e.p;
+    return true;
+  }).map(([k,v,dt]) => [k, v * (['round','move','draw','discard','mark','flip','miss','show'].includes(k) ? .49 :
+    k.startsWith('sk:') || ['my','dying','die'].includes(k) ? 1 : .8), dt]);
+}
+CD.AUDIO = {init, begin, end, cues, load, score, wire, duck, song, again, spot: at, hold, quiet, greet, get singing() { return cur ? cur.k : ''; }, port: () => ac && W ? {ac, W} : null, get vol() { return vol; }, get on() { return on; },
   play(k, o) { try { play(k, o); } catch (e) { /* 声音失败不影响对局 */ } },
   /* pan：-1 最左，1 最右；fast：快速模式，延后和余音都收短 */
-  ev(e, me, pan = 0, fast = false) { try { for (const [k, v, at] of score(e, me)) play(k, {v, pan, at: at * (fast ? .5 : 1), room: !fast}); } catch (x) { /* 同上 */ } },
+  ev(e, me, pan = 0, fast = false) { try { match?.event(e); for (const [k, v, at] of cues(e, me)) play(k, {v, pan, at: at * (fast ? .5 : 1), room: !fast}); } catch (x) { /* 同上 */ } },
   audition(k) { init(); if (!ac) return; load().then(() => { duck(.12, 1.4); this.play(k, {}); }); },
   set(v) { on = v; if (W) { W.master.gain.setTargetAtTime(v ? 1 : 0, now(), .02); sing(); } },
   level(k, v) { vol = {...vol, [k]: v}; if (W) { const t = now(); if (k === 'voice') W.say.gain.setTargetAtTime(curve(v), t, .02); else if (k === 'fx') W.fx.gain.setTargetAtTime(curve(v) * 1.1, t, .02); else { W.music.gain.setTargetAtTime(.21 * curve(v), t, .02); W.song.gain.setTargetAtTime(.5 * curve(v), t, .02); W.tide.gain.setTargetAtTime(tideV(), t, .02); sing(); } } }};
