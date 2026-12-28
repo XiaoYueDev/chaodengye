@@ -8,11 +8,11 @@ const has = (k, n) => !!(L && L[k] && L[k].some(x => x[0] === n));
 /* 技能名 → 台词。一个技能有几句时按这次发动的说明挑，说明对不上就轮着说 */
 const PICK = {
   忘忧: x => /移去/.test(x) ? 2 : 1, 霸王: x => /波及/.test(x) ? 2 : 1, 神魔: x => /暗影/.test(x) ? 2 : 1, 天地: x => /反击/.test(x) ? 2 : 1, 心无: x => /成功/.test(x) ? 2 : /失败/.test(x) ? 3 : 1, 长恨: x => /放灯/.test(x) ? 2 : 1,
-  无悔: x => /失败/.test(x) ? 2 : 1, 潜游: x => /移去/.test(x) ? 2 : 1, 藏形: x => /“火”/.test(x) ? 1 : /“水”/.test(x) ? 2 : 3, 死吻: x => /伤害/.test(x) ? 1 : 2, 归尘: x => /获得/.test(x) ? 2 : /落尽/.test(x) ? 3 : 1,
+  无悔: x => /失败/.test(x) ? 2 : 1, 潜游: x => /移去/.test(x) ? 2 : 1, 藏形: x => /“火”/.test(x) ? 1 : /“水”/.test(x) ? 2 : 3, 死吻: x => /伤害/.test(x) ? 1 : 2, 梦蝶: x => /护盾/.test(x) ? 2 : 1, 归尘: x => /获得|移出/.test(x) ? 2 : /落尽/.test(x) ? 3 : 1,
   秘影: x => /收回/.test(x) ? 2 : 1, 火炮: x => /亮出/.test(x) ? 2 : 1, 火力: x => /背水/.test(x) ? 3 : /弃掉/.test(x) ? 2 : 1,
   空中: x => /换掉/.test(x) ? 2 : 1, 诊断: x => /视为/.test(x) ? 2 : /交给/.test(x) ? 3 : 1, 狂风: x => /花色/.test(x) ? 2 : /点数/.test(x) ? 3 : 1,
   二天: x => /下一张/.test(x) ? 2 : 1, 忍蜂: x => /不再是目标/.test(x) ? 3 : /移去/.test(x) ? 2 : 1, 扶桑: x => /交给/.test(x) ? 2 : /获得/.test(x) ? 3 : 1};
-const SUB = {'月光·弦月': 1, '月光·赤月': 2, '梦蝶·阳': 1, '梦蝶·阴': 2};
+const SUB = {'月光·弦月': 1, '月光·赤月': 2};
 let owner = null;
 const own = n => { if (!owner) { owner = {}; for (const h of Object.values(CD.HEROES)) for (const s of h.skills) owner[s.n] ||= [h.id, s.id]; } return owner[n.split('·')[0]]; };
 const next = (k, id) => { const l = L && L[k] ? L[k].filter(x => x[0].startsWith(id + '-')) : []; if (!l.length) return ''; const i = turn[k + id] = ((turn[k + id] ?? -1) + 1) % l.length; return `${k}/${l[i][0]}`; };

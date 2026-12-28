@@ -326,6 +326,8 @@ class Game {
     return n;
   }
   async loseHp(t, n, src) { if (!t.alive || this.over) return; if (t.veil) { this.log(`${this.nm(t)}没有失去体力`); await this.debut(t); return; } t.hp -= n; if (src && src !== t) this.harm(src, t, .6); this.log(`${this.nm(t)}失去 ${n} 点体力（${Math.max(0, t.hp)}/${t.max}）`, 'dmg', {to: t.i, by: src ? src.i : -1, n, hp: Math.max(0, t.hp), lose: 1}); await this.ev('dmg', {p: t, n, src, lose: true}); if (t.hp <= 0) await this.dying(t, src); return n; }
+  /* 减 1 点体力上限；减到 0 就直接出局 */
+  async loseMax(p) { if (!p.alive || this.over) return; p.max--; p.hp = Math.min(p.hp, p.max); this.log(`${this.nm(p)}减 1 点体力上限（${p.hp}/${p.max}）`); await this.ev('mark', {p}); if (p.max <= 0) await this.die(p); }
   /* 隐匿的角色登场：要扣减体力时，或自己的回合开始时。换回真身，体力是满的，此时才有技能 */
   async debut(p) {
     const h = p.veil; if (!h || !p.alive) return; const was = this.nm(p); p.veil = null; p.h = h; p.n = h.n; p.sex = h.sex; p.sk = p.sk.concat(h.skills);
