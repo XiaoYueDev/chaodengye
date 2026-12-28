@@ -127,6 +127,7 @@ flowchart LR
 | `test/` | 规则、自对局、音效、语音、界面五种测试；`online` 分支另有联机房间和联机界面两种 |
 | `tools/` | 出图、压缩、合成语音和上线用的脚本，见[新角色接入流程](docs/新角色流程.md)。`fit.js` 重算电脑选将用的强度表，加角色或改强度后跑一次 |
 | `stamp.sh`、`build-font.sh` | 上线前给文件地址加指纹、按用到的字裁字体，由维护者跑 |
+| `app/`、`.github/workflows/package.yml` | 单人版安装包（Windows、苹果电脑、安卓）的外壳和自动打包，见[说明](app/README.md) |
 | `docs/` | [技能怎么写](docs/技能钩子.md)、[新角色接入流程](docs/新角色流程.md)，以及本页的截图 |
 
 ## 使用和授权
