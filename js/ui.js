@@ -229,7 +229,7 @@ function rules() {
     dist: `<p class="lead">隔几个座位就是几点距离，两边取近的一边。出局的人不算。</p><div class="ds">${face('songxiao', '你', '起点', 'me')}${face('axu', '下家', '距离 1')}${face('wenbo', '隔一位', '距离 2')}${face('guting', '隔两位', '距离 3')}${face('niudun', '正对面', '距离 4')}</div><div class="pl">${row(ART.icon('bow'), '武器：打得更远', '空手的攻击范围是 1。【突袭】只能打到范围以内的人。')}${row(ART.icon('boots'), '快靴：离别人更近', '你到其他角色的距离减 1。')}${row(ART.icon('bell'), '雾铃：让别人更远', '其他角色到你的距离加 1。')}</div><p>轮到你时，每个头像右下角会标出“距几”。</p>`,
     card: `<p class="lead">左上角是点数和花色。<b class="rd">♥ ♦ 是红色</b>，<b>♠ ♣ 是黑色</b>。A 是 1 点，J、Q、K 是 11、12、13 点。</p><div class="cs">${[['hit', 0, 7, '基本牌', '攻击、闪避、回复。用完就弃掉。'], ['tide', 1, 1, '锦囊牌', '效果各不相同，可以被【拨雾】抵消。'], ['fog', 2, 6, '延时锦囊牌', '先放在对方面前，到其判定时才生效。'], ['mirror', 3, 2, '装备牌', '放在自己面前，一直有效，直到被换掉或拆掉。']].map(([k, s, h, n, d]) => `<div>${ex(k, s, h)}<b>${n}</b><p>${rich(d)}</p></div>`).join('')}</div><h3>几个常见说法</h3><dl><dt>${ic('flip')}判定</dt><dd>翻开牌堆顶的一张牌，看它的点数、花色或颜色。</dd><dt>${ic('bolt')}火、雷伤害</dt><dd>${rich('被【连缆】横置的角色受到后，会把同样的伤害传给其他横置的角色。')}</dd><dt>${ic('drop')}毒菇</dt><dd>${rich('弃掉、使用、打出或拼点，都算【毒菇】正面朝上离开手牌。被别人拿走、扣着放下不算。')}</dd><dt>${ic('shield')}护盾</dt><dd>比体力先扣，头像上是浅蓝色标记，最多 5 点。</dd></dl>`,
     view: `<div class="lg"><div>${arrow('harm')}<p><b>红色箭头</b>伤害或妨碍</p></div><div>${arrow('help')}<p><b>绿色箭头</b>帮助</p></div><div>${arrow('gold')}<p><b>金色箭头</b>其他效果</p></div><div><i class="bx g"></i><p><b>金框</b>正在行动的人</p></div><div><i class="bx w"></i><p><b>白框</b>可以选的目标</p></div><div><i class="bx r"></i><p><b>红框</b>正被攻击或妨碍</p></div><div><span class="tg bad">困雾</span><p><b>红色标签</b>会影响行动的状态</p></div><div><span class="tg">塔</span><p><b>灰色标签</b>技能留下的标记</p></div><div><span class="role"><i>?</i></span><p><b>圆标</b>身份，问号是还不知道</p></div><div><span class="repic">${ic('replay')}</span><p><b>左上角</b>每张牌、每个技能都能重演</p></div></div>`,
-    op: `<dl><dt>${ic('play')}出牌</dt><dd>点牌，再点目标，然后按确定。</dd><dt>${ic('eye')}看效果</dt><dd>鼠标停在牌、装备、技能或角色头像上，会弹出说明。手机上长按。</dd><dt>${ic('ppl')}看完整角色牌</dt><dd>点角色头像。</dd><dt>${ic('mark')}记身份</dt><dd>点别人头像左上角的问号，可以记下你猜的身份。</dd><dt>${ic('no')}不想逐个问拨雾</dt><dd>${rich('一张锦囊有好几个目标时，会逐个问你要不要打出【拨雾】。点“这张锦囊不再问”，直到它结算完都不再问；下一张锦囊照常问。')}</dd><dt>${ic('moon')}结束回合</dt><dd>还有牌能用时，要点两下才结束。</dd><dt>${ic('bolt')}速度、声音、托管</dt><dd>在右上角。手机上点“更多”。</dd><dt>${ic('key')}键盘</dt><dd>回车是确定，Esc 是取消。</dd></dl>`
+    op: `<dl><dt>${ic('play')}出牌</dt><dd>点牌，再点目标，然后按确定。</dd><dt>${ic('eye')}看效果</dt><dd>电脑上，鼠标停在牌、装备、技能或角色头像上，会弹出说明。手机上点一下就弹出，点空白处收起；正要你选的牌和角色、能发动的技能，点一下是选中，长按才看说明。</dd><dt>${ic('ppl')}看完整角色牌</dt><dd>电脑上点角色头像。手机上先点头像，再点说明里的“看完整角色牌”。</dd><dt>${ic('mark')}记身份</dt><dd>点别人头像左上角的问号，可以记下你猜的身份。</dd><dt>${ic('no')}不想逐个问拨雾</dt><dd>${rich('一张锦囊有好几个目标时，会逐个问你要不要打出【拨雾】。点“这张锦囊不再问”，直到它结算完都不再问；下一张锦囊照常问。')}</dd><dt>${ic('moon')}结束回合</dt><dd>还有牌能用时，要点两下才结束。</dd><dt>${ic('bolt')}速度、声音、托管</dt><dd>在右上角。手机上点“更多”。</dd><dt>${ic('key')}键盘</dt><dd>回车是确定，Esc 是取消。</dd></dl>`
   };
   const L = [['role', '身份'], ['turn', '回合'], ['dist', '距离'], ['card', '牌'], ['view', '看懂画面'], ['op', '操作'], ['snd', '声音']];
   modal(head('玩法说明', tabs('rt', L, 'role')) + '<div id="rp" class="rp"></div>', 'doc'); const go = k => { $('sheet').parentNode.scrollTop = 0; if (k === 'snd') sounds(); else $('rp').innerHTML = P[k]; }; bindTabs('rt', go); go('role');
@@ -689,7 +689,7 @@ function state() {
   if (r.t === 'targets') return {...o, targets: r.list, title: r.title, ok: sel.targets.length >= r.min, tmax: r.max};
   if (r.t === 'give') { const cs = sel.cards, [q] = sel.targets, left = r.n - cs.length; return {...o, cards: r.list, targets: r.to, max: r.n, tmax: 1, title: r.title, ok: !left && !!q, sub: !left && q ? (r.say || '把#交给@。').replace('#', cs.map(c => kn(c.k)).join('')).replace('@', q.n) : left ? `${cs.length || q ? '再选' : '选'} ${left} 张手牌${q ? '' : '和一名角色'}。` : '再选一名角色。'}; }
   if (r.t !== 'play') return o;
-  if (sel.skill) { const s = sel.skill, a = s.act, c = a.cards, t = a.targets, cmin = c ? num(c.min, G, me) : 0, cmax = c ? num(c.max, G, me) : 0, tmin = t ? num(t.min, G, me, sel.cards) : 0, tmax = t ? num(t.max, G, me, sel.cards) : 0; o.max = c ? cmax : 0; o.tmax = tmax; o.title = `「${s.n}」`; o.sub = ([cmax ? `选 ${span(cmin, cmax)} 张牌` : '', t && (tmax || !cmin) ? `选 ${span(tmin, tmax)} 名角色` : ''].filter(Boolean).join('，再') || '按确定发动') + '。' + (TOUCH ? '长按' : '指着') + '技能名看说明。';
+  if (sel.skill) { const s = sel.skill, a = s.act, c = a.cards, t = a.targets, cmin = c ? num(c.min, G, me) : 0, cmax = c ? num(c.max, G, me) : 0, tmin = t ? num(t.min, G, me, sel.cards) : 0, tmax = t ? num(t.max, G, me, sel.cards) : 0; o.max = c ? cmax : 0; o.tmax = tmax; o.title = `「${s.n}」`; o.sub = ([cmax ? `选 ${span(cmin, cmax)} 张牌` : '', t && (tmax || !cmin) ? `选 ${span(tmin, tmax)} 名角色` : ''].filter(Boolean).join('，再') || '按确定发动') + '。' + (TOUCH ? '点上面的' : '指着') + '技能名看说明。';
     if (c) o.cards = me.hand.filter(x => c.f(G, me, x)); if (t && tmax && sel.cards.length >= cmin) o.targets = G.alive().filter(q => t.f(G, me, q, sel.cards)); o.ok = sel.cards.length >= cmin && sel.targets.length >= tmin && sel.targets.length <= tmax && (!a.valid || a.valid(G, me, sel.cards, sel.targets)); return o; }
   o.cards = me.hand.filter(c => G.usable(me, c)); o.max = 1; const c = sel.cards[0];
   if (sel.peek && !c) return {...o, title: `${kn(sel.peek.k)}现在不能用`, sub: G.why(me, sel.peek) + '。'};
@@ -705,7 +705,7 @@ function confirm() { const s = state(); if (!req || !s.ok || early()) return; SN
 function cancel() { if (!req || req.tray) return; SND.play('cancel'); endArm = false; const r = req; if (r.t === 'play') { sel = {cards: [], targets: [], skill: null}; render(); } else if (r.t === 'yes') answer(false); else if (r.t === 'option') { if (r.opt) answer(null); } else if (r.opt) answer(r.t === 'give' ? null : []); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) { tipHide(); return; } if (!$('modal').hidden) { if (e.key === 'Escape' && modalClose) modalClose(); return; } if ($('game').hidden) return; if (e.key === 'Enter' && document.activeElement.tagName !== 'BUTTON') confirm(); else if (e.key === 'Escape') cancel(); });
 
-/* ---------- 悬停气泡：牌、装备、技能、角色（手机上长按） ---------- */
+/* ---------- 说明气泡：牌、装备、技能、角色。电脑上悬停弹出，停满 2 秒固定；手机上点一下就固定，点别处收起 ---------- */
 const TOUCH = matchMedia('(hover: none)').matches, KN = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.n, k])), SK = {}; for (const h of Object.values(HEROES)) for (const k of h.skills) SK[k.id] = k; SK.scout = CD.SCOUT;
 const SN = Object.fromEntries(Object.values(SK).map(k => [k.n, k.id])), TYPE = {b: '基本牌', t: '锦囊牌', d: '延时锦囊牌', e: '装备牌'};
 /* 文字里的牌名、技能名可以指着看说明；记录里再标出人名和花色 */
@@ -726,7 +726,7 @@ function roleTip(p) {
 }
 function seatTip(p) {
   const k = p.shown || p === me ? p.role : guess[p.i], r = p.shown || p === me ? ROLES[k].n : k ? `你猜是${ROLES[k].n}` : '身份未知', e = G.eqs(p), st = status(p);
-  return `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>${hd(p).title}</em></div><i class="idt">${k ? mark(k) : ic('eye')}${r}</i></div>${seatStats(p)}${e.length ? `<p class="t3">${e.map(c => `<span>${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('')}</p>` : ''}${st.length ? chips(st) : ''}${p.sk.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
+  return `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>${hd(p).title}</em></div><i class="idt">${k ? mark(k) : ic('eye')}${r}</i></div>${seatStats(p)}${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}${e.length ? `<p class="t3">${e.map(c => `<span>${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('')}</p>` : ''}${st.length ? chips(st) : ''}${p.sk.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 }
 const heroTip = h => `<div class="tk"><span class="fc" style="--f:${FAC[h.fac]}">${ART.face(h.id)}</span><div class="t1"><b>${h.n}</b><em>${h.title}</em></div></div>${h.skills.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 /* 阶段条的气泡：这一阶段做什么，场上谁有技能在这时发动 */
@@ -737,14 +737,19 @@ function phTip(k) {
 const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip);
 let tipEl = null, tipW = null, tipT = 0, tipM = 0, swallow = false, pinT = 0, pinned = false; // tipW：等着弹出的元素；tipM：鼠标上次移动的时刻；pinned：鼠标停满 PIN 毫秒，气泡固定住，点别处才收
 const PIN = 2000;
-const tipFind = t => t.closest ? t.closest('[data-ph],[data-k],[data-h],[data-ro],[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
+const tipFind = t => t.closest ? t.closest('[data-ph],[data-k],[data-h],[data-ro],.no[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
 function tipHTML(e) { const d = e.dataset; if (d.ph) return phTip(d.ph); if (d.h) return heroTip(HEROES[d.h] || CD.VEIL); if (d.ro) return `<div class="tk c">${mark(d.ro)}<div><div class="t1"><b>${ROLES[d.ro].n}</b><em>${e.closest('#home') ? `${opt.n === 8 ? '八' : '五'}人局里有 ${CD.SETUPS[opt.n].filter(r => r === d.ro).length} 名` : '你'}</em></div><p>${ROLES[d.ro].goal}。</p></div></div>${goal(d.ro)}`; if (d.no) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${d.no} 号位</b><em>你</em></div><p>从掌灯人开始按行动顺序数。${+d.no === 1 ? '你每轮最先行动。' : `你每轮第 ${d.no} 个行动，和掌灯人的距离是 ${Math.min(d.no - 1, opt.n - d.no + 1)}。`}</p></div></div>`; if (d.j && G) { const p = G.ps[d.j]; return cardTip(d.k) + `<p class="t3"><span>${fc(p)}在${p === me ? '你' : p.n}的判定区，这张是 ${d.f}</span></p>`; } if (d.k) return cardTip(d.k); if (d.r) return G ? roleTip(G.ps[d.r]) : ''; if (d.s) return SK[d.s] ? skillTip(SK[d.s]) : ''; return G ? seatTip(G.ps[d.p ?? d.i]) : ''; }
 function tipShow(e) {
-  const h = tipHTML(e); if (!h) return; tipEl = e; put(tip, h); tip.hidden = false; const r = box(e), w = tip.offsetWidth, H = tip.offsetHeight, W = innerWidth, V = innerHeight, m = 8; let x = r.left + r.width / 2 - w / 2, y = (e.closest('#mine') ? box($('mine')).top : r.top) - H - 10; // 自己这边的气泡浮在操作区上方，不挡提示和按钮
+  const h = tipHTML(e); if (!h) return; tipEl = e; put(tip, h); tip.hidden = false; tipPlace(e);
+}
+function tipPlace(e) {
+  const r = box(e), w = tip.offsetWidth, H = tip.offsetHeight, D = document.documentElement, W = Math.min(innerWidth, D.clientWidth), V = Math.min(innerHeight, D.clientHeight) /* 手机上有东西飞出屏幕时 innerWidth 会变大 */, m = 8; let x = r.left + r.width / 2 - w / 2, y = (e.closest('#mine') ? box($('mine')).top : r.top) - H - 10; // 自己这边的气泡浮在操作区上方，不挡提示和按钮
  
   if (y < m) { if (r.bottom + H + 10 < V - m) y = r.bottom + 10; else { y = Math.max(m, Math.min(V - H - m, r.top)); x = r.right + 10 + w < W ? r.right + 10 : r.left - w - 10; } }
   tip.style.left = Math.max(m, Math.min(W - w - m, x)) + 'px'; tip.style.top = y + 'px';
 }
+/* 弹出后大小又变了（多出“已固定”那行、字体刚到、内容更新），重新摆一次，免得出屏 */
+new ResizeObserver(() => { if (!tip.hidden && tipEl && tipEl.isConnected) tipPlace(tipEl); }).observe(tip);
 function tipHide() { clearTimeout(tipT); clearTimeout(pinT); pinned = false; tip.className = ''; tipEl = tipW = null; tip.hidden = true; caught(); }
 function tipSync() { if (pinned) { const h = tipEl.isConnected && tipHTML(tipEl); if (h) put(tip, h); return; } if (tipEl) { if (tipEl.isConnected) tipShow(tipEl); else tipHide(); } }
 /* 台面上的牌会自己换到鼠标下面，鼠标动了才算指着它 */
@@ -753,9 +758,28 @@ function hover(e) { if (e.pointerType === 'touch' || pinned) return; const mv = 
 document.addEventListener('pointerover', hover); document.addEventListener('pointermove', hover);
 /* 正在看台面上的说明时，结算停下来等，最多 8 秒 */
 async function reading(g) { while (g === G && !document.body.classList.contains('net') && !$('modal').hidden && $('sheet').parentNode.classList.contains('zrep')) await wait(100); /* 单人局看回放时停住，联机不停 */ while (g === G && !G.over && inStage(tipEl) && performance.now() - tipM < 8000) await wait(80); }
-document.addEventListener('pointerdown', e => { if (pinned && tip.contains(e.target)) return; const shut = pinned && e.target === $('modal'); /* 固定的气泡叠在弹窗上时，点空白先只收气泡 */ tipHide(); swallow = shut; if (e.pointerType !== 'touch') return; tipM = performance.now(); const t = tipFind(e.target); if (t) tipT = setTimeout(() => { tipShow(t); swallow = true; }, 420); });
+document.addEventListener('pointerdown', e => { if (pinned && tip.contains(e.target)) return; const shut = pinned && e.target === $('modal'); /* 固定的气泡叠在弹窗上时，点空白先只收气泡 */ const was = pinned ? tipEl : null; tipHide(); swallow = shut; tap = null; if (e.pointerType !== 'touch') return; tipM = performance.now(); const t = tipFind(e.target); if (!t) return; tap = {t, was}; tipT = setTimeout(() => { tap = null; swallow = true; tipPin(t); }, 420); });
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => clearTimeout(tipT)); document.addEventListener('scroll', () => { if (!pinned) tipHide(); }, true);
-document.addEventListener('click', e => { if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
+/* 手机上点一下：说明弹出并固定。点了本来就有用处的（正要选的牌和角色、能发动的技能、按钮）照常操作，不弹，长按才看 */
+let tap = null; // 这次触摸按在哪个有说明的元素上；was：按下之前固定着谁的气泡，再点同一个就是收起
+function tipPin(e) { tip.className = 'pin'; tipShow(e); if (tipEl === e) pinned = true; else tip.className = ''; }
+/* 点下去算什么：use 只操作，both 又操作又看说明，tip 只看说明 */
+function tapKind(t, at) {
+  const play = req && sel && !req.tray && req.t === 'play';
+  if (t.matches('.seat .role')) { const p = G.ps[t.dataset.r]; return p.shown || p === me ? 'tip' : 'both'; }
+  const seat = t.closest('.seat'); if (seat) return req && sel && state().targets.includes(G.ps[seat.dataset.p]) ? 'use' : 'tip';
+  if (t.parentNode === $('hand')) { const c = [...cardEl].find(x => x[1] === t)?.[0]; return req && sel && !req.tray && (state().cards.includes(c) || sel.cards.includes(c)) ? 'use' : play && !sel.skill ? 'both' : 'tip'; }
+  if (t.parentNode.parentNode === $('skills') && t.dataset.s) return t.classList.contains('use') ? 'use' : play ? 'both' : 'tip';
+  for (let e = at; e && !['sheet', 'game', 'home'].includes(e.id); e = e.parentElement) if (e.onclick || /^(BUTTON|SUMMARY|A)$/.test(e.tagName)) return 'use';
+  return 'tip';
+}
+document.addEventListener('click', e => {
+  const T = tap; tap = null; if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
+  if (!T || !T.t.isConnected || !T.t.contains(e.target)) return; const k = tapKind(T.t, e.target); if (k === 'use') return;
+  if (k === 'both') { setTimeout(() => { if (T.t.isConnected) tipPin(T.t); }); return; } // 等点击处理完、画面刷新后再摆气泡
+  e.preventDefault(); e.stopPropagation(); if (T.t !== T.was) tipPin(T.t);
+}, true);
+tip.addEventListener('click', e => { const b = e.target.closest('[data-full]'); if (b && G) { const p = G.ps[b.dataset.full]; tipHide(); detail(p); } });
 document.addEventListener('contextmenu', e => { if (TOUCH && tipFind(e.target)) e.preventDefault(); });
 
 /* ---------- 画面刷新：只改变了的部分，才能有过渡 ---------- */
