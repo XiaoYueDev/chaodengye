@@ -441,10 +441,12 @@ class Game {
     if (k === 'hit' && !o.free) p.t.hits = (p.t.hits || 0) + 1;
     if (/^(hit|dig|snatch|toss|duel|blaze|borrow|cable|market|lantern|salve|din|tide)$/.test(k) && ts.length === 1) {
       const q = p.t.openTo; if (q && q.alive && q !== p && !ts.includes(q) && (/hit|dig|duel|cable|din|tide|market/.test(k) || (/lantern|salve/.test(k) ? q.hp < q.max : k === 'borrow' ? q.eq.w : k === 'blaze' ? q.hand.length : this.zone(q).length)) && await this.yes(p, `「纱缚」没拼赢：为【${K.n}】额外指定${q.n}为目标？`, () => /dig|lantern|market|salve/.test(k) ? this.att(p, q) <= -.8 : this.att(p, q) >= .8)) ts = ts.concat(q); }
+    /* 赤羽扇在使用之前问：变成火突袭就是转化的牌 */
+    let nat = c.nat; if (k === 'hit' && !nat && await this.fanned(p)) { nat = 'F'; o.conv = true; }
     const was = await this.played(p, c, k, ts, false, o); let res = null;
     if (!p.alive || this.over) { this.disc.push(...all); return; }
     if (K.type === 'e') { const old = p.eq[K.slot]; if (old) { this.disc.push(old); await this.take(p, old); } if (p.alive && !p.ban[K.slot]) p.eq[K.slot] = c; else this.disc.push(c); await this.ev('equip', {p, c}); await this.done(p, c, k, was); return; }
-    const so = {cards: [c], far: o.far, used: true}; if (k === 'hit') res = await this.strike(p, ts, so);
+    const so = {cards: [c], far: o.far, used: true, nat: nat || null}; if (k === 'hit') res = await this.strike(p, ts, so);
     else if (k === 'soup') await this.heal(p, 1);
     else if (k === 'edge') p.t.edge = 1;
     else await this.trick(p, c, k, ts, o.far, o);
@@ -470,6 +472,7 @@ class Game {
   async attack(src, ts, o = {}) { o = {...o}; const r = await this.virtual(src, 'hit', ts, () => this.strike(src, ts, o)); await this.hitOver(src, o.ts, r); return r; }
   /* 一张突袭（包括视为使用的）整个结算结束后。ts 是最后还算数的目标，被取消的不在里面 */
   async hitOver(src, ts, res) { if (!this.over) await this.all('hitEnd', src, ts || [], (res || []).some(Boolean)); }
+  async fanned(p) { return p.eq.w?.k === 'fan' && this.yes(p, '【赤羽扇】：将这张【突袭】变成火【突袭】？', () => true); }
   /* 突袭的结算。先对全部目标走完一个时机，再走下一个，顺序照官方规则：
      使用时 → 指定目标时 → 成为目标时（可以取消）→ 指定目标后 → 成为目标后 → 逐个目标结算
      o.far：为真表示没有距离限制，或列出哪些目标没有。结束后 o.ts 是最后的目标 */
@@ -478,7 +481,7 @@ class Game {
     if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return []; }
     const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
     for (const s of src.sk.slice()) if (s.onHitUse) dmg += await s.onHitUse(this, src, ts, all) || 0;
-    let nat = o.cards?.length === 1 ? o.cards[0].nat : null; if (!nat && w() === 'fan' && await this.yes(src, '【赤羽扇】：将这张【突袭】变成火【突袭】？', () => ts.every(t => t.eq.a?.k !== 'robe' || true))) nat = 'F';
+    let nat = o.nat !== undefined ? o.nat : o.cards?.length === 1 ? o.cards[0].nat : null; if (!nat && o.nat === undefined && await this.fanned(src)) nat = 'F'; // 实体牌在使用之前已经问过，o.nat 有值
     const col = o.cards?.length ? (o.cards.every(red) ? 'red' : o.cards.every(c => !red(c)) ? 'black' : null) : null;
     /* 对每个目标各记一份：dmg 加伤，mute 不可被响应，pierce 无视防具，lock 不可被取消 */
     const mod = new Map(ts.map(t => [t, {dmg: 0, mute: all.mute, pierce: all.pierce, lock: false}])), on = t => src.alive && t.alive && !this.over;

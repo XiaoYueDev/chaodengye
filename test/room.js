@@ -25,7 +25,7 @@ class Fake {
     if (r.t === 'yes') return Math.random() < .5; if (r.t === 'option') return r.opt && Math.random() < .2 ? null : rnd(r.opts)[0]; if (r.t === 'pick' && r.n) { const l = [...Array(r.hand).fill('hand'), ...r.eq], o = []; while (o.length < r.n) o.push(l.splice(Math.random() * l.length | 0, 1)[0]); return o; } if (r.t === 'pick') return rnd([...(r.hand ? ['hand'] : []), ...r.eq]);
     if (r.t === 'give') { sum.牌和人 = (sum.牌和人 || 0) + 1; return r.opt && Math.random() < .2 ? null : {cards: some(r.list, r.n), targets: [rnd(r.to)]}; }
     if (r.t !== 'play') return r.opt && Math.random() < .3 ? [] : some(r.kin ? r.list.filter((c, i) => r.kin.indexOf(r.kin[i]) === i) : r.list, r.min + (Math.random() * (r.max - r.min + 1) | 0));
-    const l = []; for (const c of me.hand) if (G.usable(me, c)) { const s = G.spec(me, c); l.push({card: c, targets: s.auto ? [] : some(s.list, Math.max(s.min, 1))}); }
+    const l = []; for (const c of me.hand) if (G.usable(me, c)) { const s = G.spec(me, c), ts = s.auto ? [] : some(s.list, Math.max(s.min, 1)); if (!G.sole(ts)) l.push({card: c, targets: ts}); } // 翻面的候远不能单独被选，界面上也按不了确定
     for (const s of G.actives(me)) if (G.skillOk(me, s)) { const {cards: c, targets: t} = s.act, n = c ? CD.num(c.min, G, me) : 0, cs = c ? some(me.hand.filter(x => c.f(G, me, x)), Math.max(n, 1)) : [], k = t ? CD.num(t.max, G, me, cs) && Math.max(1, CD.num(t.min, G, me, cs)) : 0, ts = t ? some(G.alive().filter(q => t.f(G, me, q, cs)), k) : []; if (cs.length >= n && ts.length >= k && (!s.act.valid || s.act.valid(G, me, cs, ts))) l.push({skill: s.id, cards: cs, targets: ts}); }
     return l.length && Math.random() < .85 ? rnd(l) : {end: true};
   }
