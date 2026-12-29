@@ -321,13 +321,16 @@ add('ancheng', '安澄', '醒茶掌柜', '辅', '007', 4, '喝完这杯，再说
             await G.take(q, c, true); G.log(`${G.nm(p)}把${G.nm(q)}的${name}移到${G.nm(t)}的${j ? '判定区' : at === 'hand' ? '手牌' : '装备区'}`); if (j) t.judge.push(j); else if (at === 'hand') G.give(t, c); else t.eq[at] = c; await G.ev(j ? 'mark' : 'move', j ? {p: t} : {from: q, to: t, n: 1}); } } }
       if (k !== 1 && q.alive && !G.over) { if (q !== p) G.help(p, q, .5); await G.addShield(q, 1); }
     }},
-  {id: 'awaken', once: 'woke', n: '天人', tag: '限定技', d: '限定技，你的回合开始时，你可以选择至多三名角色，令其各复原角色牌并获得1点护盾，然后你获得这些角色判定区里的所有牌。',
-    async turnStart(G, p) {
-      if (p.v.woke) return; const w = t => t.shield < 5 ? 1 + (t.stun ? 4 : 0) + (t.link ? .5 : 0) + t.judge.filter(j => jk(j) !== 'storm').length * 3 : 0, best = () => [p, ...G.pals(p)].sort((a, b) => w(b) - w(a)).slice(0, 3);
-      const ts = await G.chooseTargets(p, {title: '「天人」：选择至多三名角色，复原角色牌并各获得 1 点护盾，你获得其判定区里的牌', list: G.alive(), min: 1, max: 3, opt: true, ai: () => { const l = best(); return l.reduce((n, t) => n + w(t), 0) >= (p.hp <= 2 ? 1 : 4) || G.round >= 3 && l.length === 3 ? l : []; }});
-      if (!ts.length) return; p.v.woke = 1; await G.skill(p, '天人', '', ts); for (const t of ts.slice()) { if (t !== p) G.help(p, t, .8); if (await G.spared(t, p, '天人')) { ts.splice(ts.indexOf(t), 1); continue; } t.link = false; if (t.stun) await G.turnOver(t); else await G.ev('mark', {p: t}); await G.addShield(t, 1); }
-      for (const t of ts) { const l = t.judge.slice(); for (const j of l) await G.steal(p, t, j.c); if (l.length) await G.ev('move', {from: t, to: p, n: l.length}); }
-    }}
+  {id: 'awaken', once: 'woke', n: '天人', tag: '限定技', d: '限定技，出牌阶段，你可以弃置一至四张手牌并选择等量的角色，令其各复原角色牌并获得1点护盾，然后你获得这些角色判定区里的所有牌。',
+    act: {why: (G, p) => p.v.woke ? '这一局已经用过' : NOCARD, can: (G, p) => !p.v.woke && p.hand.length > 0, cards: {min: 1, max: (G, p) => Math.min(4, G.alive().length), f: () => true}, targets: {min: (G, p, cs) => cs.length, max: (G, p, cs) => cs.length, f: () => true},
+      async run(G, p, cs, ts) {
+        ts = ts.slice(); p.v.woke = 1; await G.skill(p, '天人', `弃置 ${cs.length} 张手牌`, ts); await G.discard(p, cs); if (!p.alive || G.over) return;
+        for (const t of ts.slice()) { if (t !== p) G.help(p, t, .8); if (!t.alive || await G.spared(t, p, '天人')) { ts.splice(ts.indexOf(t), 1); continue; } t.link = false; if (t.stun) await G.turnOver(t); else await G.ev('mark', {p: t}); await G.addShield(t, 1); }
+        for (const t of ts) { const l = t.judge.slice(); for (const j of l) await G.steal(p, t, j.c); if (l.length) await G.ev('move', {from: t, to: p, n: l.length}); } },
+      /* 护盾值 4 分，翻回正面、拿走延时锦囊更值；本来就要弃掉的牌不算代价。一局一次，凑够分数才用 */
+      ai(G, p) { const w = t => (t.shield < 5 ? 6 : 0) + (t.stun ? 10 : 0) + (t.link ? 1 : 0) + t.judge.filter(j => jk(j) !== 'storm' && !G.moot(t, jk(j))).length * 9, l = [p, ...G.pals(p)].map(t => [t, w(t)]).sort((a, b) => b[1] - a[1]), hand = G.cheap(p, p.hand), over = p.hand.length - G.handLimit(p), cs = [], ts = []; let v = 0;
+        for (let i = 0; i < Math.min(4, l.length, hand.length); i++) { const x = l[i][1] - (i < over ? 0 : G.val(p, hand[i])); if (x <= 0) break; v += x; cs.push(hand[i]); ts.push(l[i][0]); }
+        return v >= (G.round >= 2 ? 4 : 8) ? {score: 5, cards: cs, targets: ts} : null; }}}
 ]);
 
 /* 田格「落子」和「天元」（star 为真）共用：换着颜色用牌后三选一 */
@@ -470,20 +473,23 @@ add('ronghui', '荣晖', '逃学少爷', '战', '019', 4, '看清楚了吗？那
 const CAST = ['soup', 'dig', 'market', 'snatch', 'toss', 'fog', 'famine', 'hit', 'duel', 'tide', 'din', 'salve', 'blaze', 'borrow', 'lantern', 'cable', 'edge'];
 function rehearse(G, p) {
   const at = c => { const k = G.kind(p, c), s = KINDS[k].slot; return s ? !p.eq[s] || CD.EQV[k] > CD.EQV[p.eq[s].k] ? -1 : 99 : k === 'soup' && p.hp >= p.max ? 99 : CAST.includes(k) ? CAST.indexOf(k) : 99; };
-  const safe = G.cheap(p, p.hand.filter(c => /dodge|clear|soup/.test(c.k) && at(c) === 99)).reverse().slice(0, G.handLimit(p)); return p.hand.filter(c => !safe.includes(c)).sort((a, b) => at(a) - at(b));
+  const safe = G.cheap(p, p.hand.filter(c => /dodge|clear|soup/.test(c.k) && at(c) === 99)).reverse().slice(0, G.handLimit(p)); const l = p.hand.filter(c => !safe.includes(c)).sort((a, b) => at(a) - at(b)), a = G.alive().length === 2 && G.aiPlay(p, l), i = a && a.card && !G.sole(a.targets) ? l.indexOf(a.card) : -1;
+  if (i > 0) l.unshift(l.splice(i, 1)[0]); return l; /* 只剩两人时，最上面的一张马上就能用：挑现在用得出去的 */
 }
+/* 「秘操」：使用最上方的“傀”。q 是正在结束出牌阶段的人，距离从那里算；自己的结束阶段没有 q，照常算 */
+async function pull(G, p, q) { const c = p.v.dolls?.[0]; if (!c || p.v.still) return; p.via = q;
+  try { const k = G.kind(p, c); if (k === 'poison' || !G.usable(p, c)) return; const sp = G.spec(p, c, k), say = `「秘操」：${q ? `${q.n}的出牌阶段结束` : '你的结束阶段开始'}，使用最上方的“傀”${G.cn(c)}`, plan = () => G.aiPlay(p, [c]); let ts;
+    if (sp.auto) { if (!await G.yes(p, say + '？', () => k === 'edge' || !!plan().card, KINDS[k].d)) return; ts = sp.list; }
+    else { ts = await G.chooseTargets(p, {title: `${say}，选择目标。${q ? `距离从${q.n}那里算。` : ''}`, list: sp.list, sole: true, min: Math.max(1, sp.min), max: sp.max, opt: true, ai: () => k === 'cable' ? G.foes(p, sp.list).filter(t => !t.link).slice(0, 2) : plan().targets || []}); if (!ts.length) return; }
+    p.v.dolls.shift(); await G.skill(p, '秘操', '使用最上方的“傀”'); await G.use(p, c, ts, {free: true}); } finally { p.via = null; } }
 add('jiazhen', '贾真', '替身戏子', '刺', '016', 3, '你问的是哪一个我？', [
   {id: 'understudy', n: '秘影', tag: '锁定技', d: '锁定技，你跳过出牌阶段。弃牌阶段开始时，你可以将任意张手牌以任意顺序背面向上置于角色牌上，称为“傀”。你的回合开始时，你获得所有“傀”。',
-    noPlay: () => true, badge: p => p.v.dolls?.length ? ['傀', p.v.dolls.length] : null, say: p => `${p.v.dolls.length} 张扣着的“傀”：别人的出牌阶段结束时，「秘操」可以使用最上方的一张`, stash: p => ['傀（左边的在最上方）', p.v.dolls],
+    noPlay: () => true, badge: p => p.v.dolls?.length ? ['傀', p.v.dolls.length] : null, say: p => `${p.v.dolls.length} 张扣着的“傀”：别人的出牌阶段结束时，「秘操」可以使用最上方的一张；只剩两人时，自己的结束阶段也可以`, stash: p => ['傀（左边的在最上方）', p.v.dolls],
     async preDiscard(G, p) { const cs = await G.chooseCards(p, {title: '「秘影」：把任意张手牌扣下作为“傀”？先点的在最上方，先用。', list: p.hand, min: 1, max: p.hand.length, opt: true, order: true, ai: () => rehearse(G, p).slice(0, G.others(p).length + 4)}); if (!cs.length) return; for (const c of cs) await G.take(p, c, true); p.v.dolls = [...(p.v.dolls || []), ...cs]; await G.skill(p, '秘影', `扣下 ${cs.length} 张“傀”`); await G.did(p, `扣 ${cs.length} 张“傀”`, 'gold'); },
     async turnStart(G, p) { const l = p.v.dolls; if (!l?.length) return; p.v.dolls = []; l.forEach(c => G.give(p, c)); await G.skill(p, '秘影', `收回 ${l.length} 张“傀”`); await G.got(p, l.length, '收回'); }},
-  {id: 'puppet', n: '秘操', tag: '触发', d: '其他角色的出牌阶段结束时，你可以使用最上方的一张“傀”。你以此法使用牌时，以该角色为起点计算距离。其他角色的弃牌阶段结束时，你可以将其于此阶段弃置的一张仍在弃牌堆里的牌背面向上置于“傀”的最下方。',
+  {id: 'puppet', n: '秘操', tag: '触发', d: '其他角色的出牌阶段结束时，你可以使用最上方的一张“傀”。你以此法使用牌时，以该角色为起点计算距离。其他角色的弃牌阶段结束时，你可以将其于此阶段弃置的一张仍在弃牌堆里的牌背面向上置于“傀”的最下方。结束阶段开始时，若场上仅剩两名角色，你可以使用最上方的一张“傀”。',
     turnStart(G, p) { p.v.still = 0; }, badge: p => p.v.still ? ['秘操', '失效'] : null, say: p => '「秘操」失效，到自己的下回合开始为止',
-    async seePlayEnd(G, p, q) { const c = p.v.dolls?.[0]; if (q === p || !c || p.v.still) return; p.via = q;
-      try { const k = G.kind(p, c); if (k === 'poison' || !G.usable(p, c)) return; const sp = G.spec(p, c, k), say = `「秘操」：${q.n}的出牌阶段结束，使用最上方的“傀”${G.cn(c)}`, plan = () => G.aiPlay(p, [c]); let ts;
-        if (sp.auto) { if (!await G.yes(p, say + '？', () => k === 'edge' || !!plan().card, KINDS[k].d)) return; ts = sp.list; }
-        else { ts = await G.chooseTargets(p, {title: `${say}，选择目标。距离从${q.n}那里算。`, list: sp.list, sole: true, min: Math.max(1, sp.min), max: sp.max, opt: true, ai: () => k === 'cable' ? G.foes(p, sp.list).filter(t => !t.link).slice(0, 2) : plan().targets || []}); if (!ts.length) return; }
-        p.v.dolls.shift(); await G.skill(p, '秘操', '使用最上方的“傀”'); await G.use(p, c, ts, {free: true}); } finally { p.via = null; } },
+    async seePlayEnd(G, p, q) { if (q !== p) await pull(G, p, q); }, async end(G, p) { if (G.alive().length === 2) await pull(G, p, null); },
     async seeDrop(G, p, q, cs) { if (q === p || p.v.still) return; const l = cs.filter(c => G.disc.includes(c)); if (!l.length) return;
       const [c] = await G.chooseCards(p, {title: `「秘操」：把${q.n}弃掉的一张牌放到“傀”的最下方？`, list: l, min: 1, max: 1, opt: true, ai: () => { const x = l.filter(c => c.k !== 'poison'); return x.length ? [G.cheap(p, x).pop()] : []; }}); if (!c) return;
       G.disc.splice(G.disc.indexOf(c), 1); (p.v.dolls ||= []).push(c); await G.skill(p, '秘操', `把${G.cn(c)}放到“傀”的最下方`); await G.did(p, '收 1 张“傀”', 'gold'); }},
@@ -758,8 +764,8 @@ add('houyuan', '候远', '测距人', '射', '058', 3, '三千一百步。别动
   {id: 'steady', n: '瞄准', tag: '触发', d: '出牌阶段结束时，若你本回合未使用过【突袭】，你可以将角色牌翻面并摸三张牌。你的角色牌背面朝上时，你不能成为【突袭】或锦囊牌的唯一目标。',
     lone: true, onHitUse(G, p) { p.t.shot = 1; return 0; },
     async playEnd(G, p) { if (p.t.shot || !await G.yes(p, `「瞄准」：角色牌${p.stun ? '翻回正面' : '翻面'}并摸三张牌？`, () => true)) return; await G.skill(p, '瞄准', '翻面，摸三张牌'); await G.turnOver(p); await G.draw(p, 3); },
-    /* 电脑：只有一下就能打倒人时才用突袭，否则留着等翻面 */
-    holdHit: (G, p) => !p.t.shot && !G.foes(p, near(G, p)).some(t => t.hp + t.shield <= 1)},
+    /* 电脑：只有一下就能打倒人时才用突袭，否则留着等翻面。只剩一个从不出牌的对手时，「狂风」等不到机会，翻面只会互相耗着，就照常打 */
+    holdHit: (G, p) => !p.t.shot && !(G.alive().length === 2 && G.any(G.others(p)[0], 'noPlay')) && !G.foes(p, near(G, p)).some(t => t.hp + t.shield <= 1)},
   {id: 'gust', n: '狂风', tag: '触发', d: '其他角色的出牌阶段开始时，你可以将一张手牌扣置于角色牌上，称为“弹”。当其于此阶段使用第一张非转化的牌时，你展示“弹”并将其置入弃牌堆，依次执行以下符合条件的效果：\n①若“弹”与此牌花色相同，你对其造成1点伤害并摸一张牌；\n②若“弹”与此牌点数之差的绝对值不大于2，你复原角色牌并摸两张牌。\n此阶段结束时，你将剩余的“弹”置入弃牌堆。',
     badge: p => p.v.shell ? ['弹', 1] : null, say: p => '「狂风」扣着的“弹”：当前回合的角色这个阶段使用第一张非转化的牌时展示，花色相同或点数接近就生效', stash: p => ['弹', p.v.shell ? [p.v.shell] : []],
     async seePlay(G, p, q) {
@@ -896,7 +902,7 @@ for (const h of Object.values(H)) for (const s of h.skills) if (s.act?.hit) { co
 /* 限定技用没用过、使命技到哪一步：ready 未用，live 用了且还在生效，spent 用完；doing 进行中，won 成功，lost 失败。别的技能返回空 */
 CD.skillState = (G, p, k) => k.once ? k.live && k.live(G, p) ? 'live' : p.v[k.once] ? 'spent' : 'ready' : k.quest ? p.v[k.quest] || 'doing' : null;
 CD.HEROES = H; CD.HERO_IDS = Object.keys(H).sort((a, b) => H[a].no - H[b].no);
-CD.FIT = {jichi:{keeper:-6,guard:-5,snuff:-7,loner:-3},axu:{keeper:-5,guard:-3,snuff:0,loner:0},lugeng:{keeper:-3,guard:0,snuff:0,loner:-2},bixiang:{keeper:-2,guard:0,snuff:0,loner:1},ancheng:{keeper:12,guard:21,snuff:13,loner:0},tiange:{keeper:-11,guard:-6,snuff:-2,loner:-3},shenxian:{keeper:3,guard:0,snuff:3,loner:-2},yinxuan:{keeper:5,guard:-3,snuff:-3,loner:-2},ali:{keeper:-4,guard:-6,snuff:-5,loner:-1},jiazhen:{keeper:3,guard:-1,snuff:1,loner:-4},fangyuan:{keeper:8,guard:-3,snuff:0,loner:1},wuqiao:{keeper:-9,guard:-7,snuff:-6,loner:-1},ronghui:{keeper:20,guard:3,snuff:7,loner:3},jiugao:{keeper:-3,guard:7,snuff:6,loner:0},yanguan:{keeper:7,guard:7,snuff:8,loner:2},ouhe:{keeper:-13,guard:3,snuff:0,loner:-3},luoqi:{keeper:-6,guard:-3,snuff:-3,loner:-3},songxiao:{keeper:6,guard:6,snuff:3,loner:5},ruanxiang:{keeper:-14,guard:-6,snuff:-7,loner:-2},lupiao:{keeper:10,guard:4,snuff:0,loner:0},xiaying:{keeper:0,guard:-1,snuff:2,loner:0},daiduo:{keeper:2,guard:-2,snuff:-1,loner:-2},zhaisheng:{keeper:-7,guard:-2,snuff:-5,loner:-1},cuidou:{keeper:-12,guard:-2,snuff:-2,loner:-3},jitong:{keeper:12,guard:-2,snuff:2,loner:2},guying:{keeper:-4,guard:12,snuff:8,loner:-1},wenbo:{keeper:-5,guard:-1,snuff:-3,loner:-1},sufu:{keeper:16,guard:10,snuff:4,loner:6},gugu:{keeper:-7,guard:-7,snuff:-3,loner:1},guting:{keeper:-2,guard:7,snuff:2,loner:-1},keyuan:{keeper:-5,guard:-2,snuff:-3,loner:-1},feizhan:{keeper:-8,guard:-3,snuff:-6,loner:-1},baidu:{keeper:3,guard:2,snuff:0,loner:3},wutie:{keeper:2,guard:-6,snuff:-5,loner:0},shigong:{keeper:6,guard:0,snuff:-2,loner:2},leidatong:{keeper:-2,guard:-6,snuff:2,loner:-1},niudun:{keeper:-1,guard:-3,snuff:0,loner:-3},yindi:{keeper:-11,guard:-4,snuff:-8,loner:-2},yuexian:{keeper:0,guard:-1,snuff:0,loner:5},miniang:{keeper:-7,guard:-6,snuff:-3,loner:-3},dengyidao:{keeper:10,guard:5,snuff:8,loner:5},lanshuai:{keeper:18,guard:6,snuff:6,loner:11},wuyang:{keeper:11,guard:5,snuff:5,loner:5},houyuan:{keeper:-8,guard:-8,snuff:-9,loner:-3},dinggou:{keeper:-10,guard:-4,snuff:-5,loner:-3},fuzai:{keeper:14,guard:5,snuff:9,loner:3}};
+CD.FIT = {jichi:{keeper:-6,guard:-6,snuff:-8,loner:-3},axu:{keeper:-5,guard:-2,snuff:0,loner:0},lugeng:{keeper:-2,guard:0,snuff:0,loner:-2},bixiang:{keeper:-2,guard:0,snuff:1,loner:2},ancheng:{keeper:1,guard:11,snuff:6,loner:-2},tiange:{keeper:-11,guard:-6,snuff:-2,loner:-3},shenxian:{keeper:3,guard:0,snuff:3,loner:-3},yinxuan:{keeper:6,guard:-3,snuff:-3,loner:-2},ali:{keeper:-4,guard:-6,snuff:-5,loner:-1},jiazhen:{keeper:7,guard:0,snuff:2,loner:1},fangyuan:{keeper:7,guard:-3,snuff:0,loner:1},wuqiao:{keeper:-9,guard:-5,snuff:-6,loner:-1},ronghui:{keeper:20,guard:3,snuff:8,loner:2},jiugao:{keeper:-2,guard:8,snuff:6,loner:0},yanguan:{keeper:6,guard:8,snuff:9,loner:2},ouhe:{keeper:-14,guard:3,snuff:0,loner:-3},luoqi:{keeper:-5,guard:-2,snuff:-2,loner:-3},songxiao:{keeper:7,guard:7,snuff:3,loner:6},ruanxiang:{keeper:-14,guard:-6,snuff:-8,loner:-2},lupiao:{keeper:11,guard:5,snuff:0,loner:0},xiaying:{keeper:1,guard:0,snuff:3,loner:1},daiduo:{keeper:1,guard:-2,snuff:-1,loner:-1},zhaisheng:{keeper:-6,guard:-2,snuff:-4,loner:-1},cuidou:{keeper:-12,guard:-2,snuff:-2,loner:-3},jitong:{keeper:12,guard:-1,snuff:2,loner:1},guying:{keeper:-5,guard:11,snuff:8,loner:-1},wenbo:{keeper:-6,guard:-2,snuff:-3,loner:-1},sufu:{keeper:17,guard:10,snuff:4,loner:6},gugu:{keeper:-8,guard:-6,snuff:-3,loner:1},guting:{keeper:-2,guard:8,snuff:3,loner:-1},keyuan:{keeper:-5,guard:-2,snuff:-3,loner:-1},feizhan:{keeper:-9,guard:-3,snuff:-6,loner:-2},baidu:{keeper:3,guard:2,snuff:0,loner:2},wutie:{keeper:1,guard:-6,snuff:-6,loner:0},shigong:{keeper:7,guard:-1,snuff:-2,loner:1},leidatong:{keeper:-1,guard:-5,snuff:2,loner:-1},niudun:{keeper:0,guard:-2,snuff:0,loner:-3},yindi:{keeper:-10,guard:-5,snuff:-7,loner:-2},yuexian:{keeper:0,guard:-1,snuff:0,loner:4},miniang:{keeper:-8,guard:-5,snuff:-3,loner:-3},dengyidao:{keeper:10,guard:6,snuff:9,loner:5},lanshuai:{keeper:20,guard:6,snuff:7,loner:12},wuyang:{keeper:12,guard:5,snuff:5,loner:4},houyuan:{keeper:-8,guard:-8,snuff:-8,loner:-3},dinggou:{keeper:-9,guard:-4,snuff:-5,loner:-3},fuzai:{keeper:13,guard:5,snuff:8,loner:3}};
 CD.FAC = {法: '#3a72d8', 刺: '#8a4fd6', 战: '#c8432a', 射: '#c98a14', 辅: '#23936a', 坦: '#64727c'};
 if (typeof module !== 'undefined') module.exports = CD;
 })(typeof window !== 'undefined' ? window : globalThis);
