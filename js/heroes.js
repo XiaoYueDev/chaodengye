@@ -19,21 +19,21 @@ const add = (id, n, t, fac, no, hp, line, skills, x = {}) => { H[id] = {id, n, t
 /* 放在别人身上的标记（p.m.名字）怎么显示：tag 头像角标，say 状态说明，bad 表示会妨碍对方（红色） */
 const M = CD.MARKS = {}, mark = (k, o) => { M[k] = o; };
 mark('safe', {tag: () => '非熄灯客', say: () => '「明察」查过，不是熄灯客'});
-mark('needle', {bad: true, tag: v => '弹' + SUITS[v.c.s], say: v => `有一张${SUITS[v.c.s]}花色的“弹”`});
-mark('moon', {tag: v => '月 ' + v, say: v => `${v} 枚“月”`});
-mark('king', {tag: v => '霸王 ' + v.length, say: v => `${v.length} 张“霸王”`});
-mark('tideCards', {tag: v => '潮 ' + v.length, say: v => `有 ${v.length} 张“潮”`});
-mark('rewind', {tag: () => '时波', say: () => '有“时波”'});
-mark('scrap', {tag: () => '塔', say: () => '有“塔”'});
-mark('seal', {tag: () => '印', say: () => '有 1 枚“印”'});
-mark('sand', {tag: () => '砂', say: c => `有“砂”：【${KINDS[c.k].n}】${SUITS[c.s]}${CD.rank(c.h)}`});
+mark('needle', {bad: true, tag: v => '弹' + SUITS[v.c.s], say: v => `「爆弹」放的“弹”，花色是${SUITS[v.c.s]}：使用或打出这种花色的牌后，受到 1 点伤害`});
+mark('moon', {tag: v => '月 ' + v, say: v => `${v} 枚“月”：「新月」可以全部移去，视为对其使用一张【突袭】`});
+mark('king', {tag: v => '霸王 ' + v.length, say: v => `${v.length} 张扣着的“霸王”：发动「霸王」的角色计算与其的距离 -${v.length}`});
+mark('tideCards', {tag: v => '潮 ' + v.length, say: (v, p) => `${v.length} 张扣着的“潮”：${p.m.tideBy === p ? '「宿命」会在自己的准备阶段收回' : '「漩涡」让其在出牌阶段开始时可以全部获得'}`});
+mark('rewind', {tag: () => '时波', say: () => '「时波」扣着的一张牌：当前回合结束时获得它，并回复 1 点体力'});
+mark('scrap', {tag: () => '塔', say: () => '「磁力」扣着的“塔”：受到伤害后，可以弃置两张手牌，令来源失去 1 点体力'});
+mark('seal', {tag: () => '印', say: () => '1 枚“印”：可能被「追芒」追加为【突袭】的目标'});
+mark('sand', {tag: () => '砂', say: c => `「疾射」放的“砂”，是【${KINDS[c.k].n}】${SUITS[c.s]}${CD.rank(c.h)}：计算与放“砂”的角色的距离 +1`});
 const SPOT = {j: '判定区', h: '角色牌', w: '武器栏', a: '防具栏', p: '+1 信物栏', m: '-1 信物栏'};
 mark('mech', {bad: true, tag: v => '械 ' + v.length, say: v => '“械”：' + v.map(x => `${SPOT[x.at]}【${KINDS[x.c.k].n}】${SUITS[x.c.s]}${CD.rank(x.c.h)}`).join('、')});
-mark('joy', {say: v => '“忘忧”：' + v.map(c => `【${KINDS[c.k].n}】${SUITS[c.s]}${CD.rank(c.h)}`).join('、')});
+mark('joy', {}); // 有“忘忧”的人会多一个技能，角标和说明都写在那个技能上
 
 add('axu', '阿絮', '巷口风筝匠', '法', '003', 3, '线在我手里，风在天上。', [
   {id: 'wind', n: '微笑', tag: '锁定技', d: '锁定技，当你造成或受到伤害后，你获得1枚“风”（至多2枚）。其他角色计算与你的距离+X（X为“风”数）。回合开始时，你移去所有“风”。',
-    async onDeal(G, p) { if ((p.v.wind || 0) >= 2) return; cap(p, 'wind', 2); await G.note(p, '微笑', '获得 1 枚“风”'); }, async onDamaged(G, p) { await this.onDeal(G, p); }, far: (G, p) => p.v.wind || 0, turnStart(G, p) { p.v.wind = 0; }, badge: p => p.v.wind ? ['风', p.v.wind] : null},
+    async onDeal(G, p) { if ((p.v.wind || 0) >= 2) return; cap(p, 'wind', 2); await G.note(p, '微笑', '获得 1 枚“风”'); }, async onDamaged(G, p) { await this.onDeal(G, p); }, far: (G, p) => p.v.wind || 0, turnStart(G, p) { p.v.wind = 0; }, badge: p => p.v.wind ? ['风', p.v.wind] : null, say: p => `${p.v.wind} 枚“风”：别人计算与自己的距离 +${p.v.wind}，自己的回合开始时移去`},
   {id: 'reel', n: '绽放', tag: '主动', d: '出牌阶段限一次，你可以将一张红色手牌当无距离限制的【突袭】使用。若此【突袭】未造成伤害，结算结束后，你获得此牌。',
     act: {hit: true, why: (G, p) => p.t.reel ? USED : (p.t.hits || 0) >= G.hitLimit(p) ? G.whyHit(p) : '没有红色手牌', can: (G, p) => !p.t.reel && (p.t.hits || 0) < G.hitLimit(p) && p.hand.some(red), cards: {min: 1, max: 1, f: (G, p, c) => red(c)}, targets: {min: 1, max: (G, p) => 1 + G.sum(p, 'hitTargets'), f: (G, p, t) => t !== p && G.can(p, t)},
       async run(G, p, cs, ts) { p.t.reel = 1; await G.skill(p, '绽放', '', ts); await G.use(p, cs[0], ts, {as: 'hit', conv: true, far: true, keep: r => r && !r.some(Boolean)}); },
@@ -51,7 +51,7 @@ add('ali', '阿璃', '寒夜琉璃匠', '法', '014', 2, '碎了也好看，才�
 
 add('fangyuan', '方圆', '磨镜之人', '刺', '017', 3, '哪边是我，你说了不算。', [
   {id: 'swap', n: '铸镜', tag: '主动', d: '游戏开始时，你将牌堆顶的三张牌扣置于角色牌上，称为“镜像”。你可以随时观看“镜像”。出牌阶段限一次，你可以交换所有手牌与所有“镜像”。若交换前两者数量相等，本阶段你可以多使用一张【突袭】。',
-    start(G, p) { p.v.mir = [G.top(), G.top(), G.top()].filter(Boolean); }, badge: p => ['镜像', (p.v.mir || []).length], stash: p => ['镜像', p.v.mir],
+    start(G, p) { p.v.mir = [G.top(), G.top(), G.top()].filter(Boolean); }, badge: p => ['镜像', (p.v.mir || []).length], say: p => `${(p.v.mir || []).length} 张扣着的“镜像”：「铸镜」可以拿所有手牌交换，「见影」可以移去一张，令一张牌对自己无效`, stash: p => ['镜像', p.v.mir],
     act: {why: (G, p) => p.t.swap ? USED : '没有手牌，也没有“镜像”', can: (G, p) => !p.t.swap && p.v.mir.length + p.hand.length > 0, async run(G, p) { p.t.swap = 1; const eq = p.v.mir.length === p.hand.length, h = p.hand; p.hand = p.v.mir; p.v.mir = h; if (eq) p.t.moreHit = (p.t.moreHit || 0) + 1; await G.skill(p, '铸镜', eq ? '本阶段可以多使用一张【突袭】' : ''); },
       ai: (G, p) => p.v.mir.length < p.hand.length ? p.hand.length > G.handLimit(p) && {score: 3} : {score: p.v.mir.length === p.hand.length && p.v.mir.some(c => c.k === 'hit') ? 56.8 : 4}}},
   {id: 'shatter', n: '见影', tag: '触发', d: '每轮限一次，当你成为其他角色使用牌的唯一目标后，你可以移去一张“镜像”，令此牌对你无效。',
@@ -60,7 +60,7 @@ add('fangyuan', '方圆', '磨镜之人', '刺', '017', 3, '哪边是我，你�
 
 add('jiugao', '钟九皋', '一声破晓', '战', '020', 4, '一声比一声高，才叫报时。', [
   {id: 'climb', tank: ['bell', 3], n: '一骑', tag: '蓄力技', d: '蓄力技（1/3），当你使用或打出的牌点数大于本回合你使用或打出的上一张牌时，你获得1点蓄力点。出牌阶段限一次，你可以消耗3点蓄力点，视为对一名其他角色使用一张【突袭】（无距离和次数限制），此【突袭】造成的伤害+1。',
-    start(G, p) { p.v.bell = 1; }, onUse(G, p, c) { if (p.v.bt === G.turnNo && c.h > p.v.bh) cap(p, 'bell', 3); p.v.bt = G.turnNo; p.v.bh = c.h; }, badge: p => ['蓄力', p.v.bell || 0],
+    start(G, p) { p.v.bell = 1; }, onUse(G, p, c) { if (p.v.bt === G.turnNo && c.h > p.v.bh) cap(p, 'bell', 3); p.v.bt = G.turnNo; p.v.bh = c.h; }, badge: p => ['蓄力', p.v.bell || 0], say: p => `蓄力 ${p.v.bell || 0}/3：满 3 点可以发动「一骑」，视为使用一张伤害 +1 的【突袭】`,
     orderBonus(G, p, c) { if (p.v.bell >= 3) return 0; const l = p.v.bt === G.turnNo ? p.v.bh : 0; return c.h > l ? 25 + (13 - c.h) * 3 : 0; },
     act: {hit: true, why: (G, p) => p.t.climb ? USED : `要攒满 3 点蓄力，现在有 ${p.v.bell || 0} 点`, can: (G, p) => p.v.bell >= 3 && !p.t.climb, targets: {min: 1, max: 1, f: (G, p, t) => t !== p && G.can(p, t)},
       async run(G, p, cs, ts) { p.t.climb = 1; p.v.bell = 0; await G.skill(p, '一骑', '', ts); await G.attack(p, ts, {dmg: 1, far: true}); },
@@ -72,7 +72,7 @@ add('xiaying', '夏萤', '捕萤之人', '刺', '033', 4, '亮着的，都是我
   {id: 'spark', n: '月光', tag: '转换技', d: '转换技，出牌阶段限一次，弦月：你可以令一名你攻击范围外的其他角色获得一枚“月”标记。赤月：你可以令与你相邻的角色各获得一枚“月”标记。',
     act: {why: (G, p) => p.t.spark ? USED : '其他人都在你的攻击范围内', can: (G, p) => !p.t.spark && (p.v.near ? true : G.others(p).some(t => !G.inR(p, t))), targets: {min: (G, p) => p.v.near ? 0 : 1, max: (G, p) => p.v.near ? 0 : 1, f: (G, p, t) => t !== p && G.can(p, t) && !G.inR(p, t)},
       async run(G, p, cs, ts) { p.t.spark = 1; const l = [], nm = p.v.near ? '赤月' : '弦月'; for (const t of p.v.near ? G.neighbours(p) : ts) if (!await G.spared(t, p, '月光')) l.push(t); p.v.near = !p.v.near; l.forEach(t => t.m.moon = (t.m.moon || 0) + 1); await G.skill(p, '月光·' + nm, l.map(t => t.n).join('、') + '获得“月”', l); },
-      ai(G, p) { if (p.v.near) return G.neighbours(p).some(t => G.att(p, t) >= .8) ? {score: 63} : null; const t = G.foes(p, any(G, p).filter(t => !t.m.moon && !G.inR(p, t)))[0]; return t ? {score: 63, targets: [t]} : null; }}, badge: p => [p.v.near ? '赤月' : '弦月', '']},
+      ai(G, p) { if (p.v.near) return G.neighbours(p).some(t => G.att(p, t) >= .8) ? {score: 63} : null; const t = G.foes(p, any(G, p).filter(t => !t.m.moon && !G.inR(p, t)))[0]; return t ? {score: 63, targets: [t]} : null; }}, badge: p => [p.v.near ? '赤月' : '弦月', ''], say: p => p.v.near ? '「月光」现在是赤月：令相邻的角色各获得 1 枚“月”' : '「月光」现在是弦月：令一名攻击范围外的角色获得 1 枚“月”'},
   {id: 'chase', n: '新月', tag: '主动', d: '出牌阶段，你可以移去一名其他角色的所有“月”标记，视为对其使用一张【突袭】（无距离限制，不计入使用次数）。若此【突袭】被【闪身】抵消，你失去〖新月〗直到回合结束。',
     onMiss(G, p) { if (p.t.chasing) p.t.chased = 1; },
     act: {hit: true, why: (G, p) => p.t.chased ? '本回合这样使用的【突袭】没有造成伤害，不能再用' : G.others(p).some(t => t.m.moon) ? NOBODY : '还没有人带着“月”标记', can: (G, p) => !p.t.chased && G.others(p).some(t => t.m.moon && G.can(p, t)), targets: {min: 1, max: 1, f: (G, p, t) => t !== p && t.m.moon && G.can(p, t)},
@@ -81,7 +81,7 @@ add('xiaying', '夏萤', '捕萤之人', '刺', '033', 4, '亮着的，都是我
 ]);
 
 /* 「忘忧」牌：放在谁那里，谁就能把它当【暖汤】用 */
-const JOY = {id: 'joy', n: '忘忧牌', tag: '状态', d: '你可以移去一张“忘忧”，视为使用一张【暖汤】。', badge: p => p.m.joy ? ['忘忧', p.m.joy.length] : null,
+const JOY = {id: 'joy', n: '忘忧牌', tag: '状态', d: '你可以移去一张“忘忧”，视为使用一张【暖汤】。', badge: p => p.m.joy ? ['忘忧', p.m.joy.length] : null, say: p => `${p.m.joy.length} 张“忘忧”：${p.m.joy.map(c => `【${KINDS[c.k].n}】${SUITS[c.s]}${CD.rank(c.h)}`).join('、')}，可以当【暖汤】用`,
   act: {why: (G, p) => p.m.joy ? '体力是满的' : '没有“忘忧”', can: (G, p) => p.m.joy && p.hp < p.max, async run(G, p) { G.dropJoy(p, p.m.joy[0]); await G.skill(p, '忘忧', '移去一张“忘忧”，视为使用【暖汤】'); await G.heal(p, 1); }, ai: (G, p) => p.hp <= 2 && {score: 87}}};
 add('wenbo', '温伯', '巷尾粥铺', '辅', '039', 3, '欠的不是钱，是人情。', [
   {id: 'debt', n: '胡笳', tag: '主动', d: '出牌阶段限一次，你可以弃置X张手牌，令一名你攻击范围内的其他角色选择一项：①交给你一张装备牌；②失去1点体力；③弃置一张手牌并令其攻击范围内的一名其他角色（你除外）重复此流程（X为正整数，至多重复X次，每名角色限一次）。',
@@ -127,7 +127,7 @@ add('keyuan', '柯远', '远海图师', '射', '044', 4, '图上没画的地方�
 const sunOk = (p, t) => !(p.v.sun || []).includes(t.i);
 add('feizhan', '飞盏', '半空之盏', '射', '045', 3, '看好了，它会自己回来。', [
   {id: 'throw', n: '余晖', tag: '触发', d: '游戏开始时，你废除武器栏。你可以将一张武器牌当【突袭】使用或打出。你以此法使用或打出【突袭】后，或你使用的【突袭】造成伤害后，你于武器栏上放置1枚“日”标记。你每有1枚“日”标记，攻击范围便+1。',
-    start(G, p) { p.ban.w = 1; }, as: (G, p, c) => KINDS[c.k].slot === 'w' ? 'hit' : null, onUse(G, p, c, k) { if (KINDS[c.k].slot === 'w' && k === 'hit') p.v.reach = (p.v.reach || 0) + 1; }, async onHit(G, p) { p.v.reach = (p.v.reach || 0) + 1; await G.note(p, '余晖', '放置 1 枚“日”'); }, range: (G, p) => p.v.reach || 0, badge: p => ['日', p.v.reach || 0]},
+    start(G, p) { p.ban.w = 1; }, as: (G, p, c) => KINDS[c.k].slot === 'w' ? 'hit' : null, onUse(G, p, c, k) { if (KINDS[c.k].slot === 'w' && k === 'hit') p.v.reach = (p.v.reach || 0) + 1; }, async onHit(G, p) { p.v.reach = (p.v.reach || 0) + 1; await G.note(p, '余晖', '放置 1 枚“日”'); }, range: (G, p) => p.v.reach || 0, badge: p => ['日', p.v.reach || 0], say: p => `${p.v.reach || 0} 枚“日”：攻击范围 +${p.v.reach || 0}`},
   {id: 'scry', n: '射击', tag: '触发', d: '出牌阶段限一次，当你使用【突袭】指定目标后，你可以观看牌堆顶的X张牌（X为你的攻击范围），你可以获得其中一张基本牌，然后将剩余牌中的至多两张以任意顺序置于牌堆顶，其余牌以任意顺序置于牌堆底。',
     async onAim(G, p) { if (p.t.scry || G.cur !== p || G.ph !== 'play') return; const n = Math.min(G.range(p), G.deck.length + G.disc.length); if (n < 1 || !await G.yes(p, `「射击」：观看牌堆顶的 ${n} 张牌？`, () => true)) return; p.t.scry = 1;
       let l = Array.from({length: n}, () => G.top()); const base = l.filter(c => KINDS[c.k].type === 'b'), hot = c => c.h + G.range(p) >= 13, prize = G.foes(p, any(G, p).filter(t => !t.stun && sunOk(p, t))).length;
@@ -176,7 +176,7 @@ add('shigong', '石拱', '抬锚汉子', '辅', '048', 4, '站我后头，浪打
       const [cs, t] = got; await G.skill(p, '守护', '', [t]); await G.discard(p, cs); G.help(p, t, .8); await G.addShield(p, 1); if (!await G.spared(t, p, '守护')) await G.addShield(t, 1); if (G.has(p, 'heave')) cap(p, 'force', 4);
     }},
   {id: 'heave', tank: ['force', 4], n: '狂兽', tag: '蓄力技', d: '蓄力技（0/4），当你造成伤害、受到伤害或发动〖守护〗后，你获得1点蓄力点。出牌阶段限一次，你可以消耗4点蓄力点，将护盾值增加至3点，本阶段你使用【突袭】无距离限制且可多使用一张【突袭】，并于此阶段结束时将角色牌翻面。',
-    onDeal(G, p) { cap(p, 'force', 4); }, onDamaged(G, p) { cap(p, 'force', 4); }, badge: p => ['蓄力', p.v.force || 0],
+    onDeal(G, p) { cap(p, 'force', 4); }, onDamaged(G, p) { cap(p, 'force', 4); }, badge: p => ['蓄力', p.v.force || 0], say: p => `蓄力 ${p.v.force || 0}/4：满 4 点可以发动「狂兽」，护盾增加到 3 点，【突袭】无距离限制且能多用一张`,
     act: {why: (G, p) => p.t.heave ? USED : `要攒满 4 点蓄力，现在有 ${p.v.force || 0} 点`, can: (G, p) => p.v.force >= 4 && !p.t.heave, async run(G, p) { p.t.heave = 1; p.v.force = 0; await G.skill(p, '狂兽'); await G.addShield(p, 3, Math.max(3, p.shield)); p.t.far = 1; p.t.moreHit = (p.t.moreHit || 0) + 1; },
       /* 代价是跳过下个回合：手里有打得中的突袭，或者快撑不住了才用 */
       ai: (G, p) => (p.hp + p.shield <= 2 || shots(G, p, any(G, p)).length) && {score: 57}},
@@ -195,7 +195,7 @@ add('leidatong', '雷大筒', '满城烟火', '战', '049', 5, '捂耳朵。', [
 
 add('lugeng', '陆更', '守夜更夫', '战', '005', 4, '灯灭一盏，就再点一盏。', [
   {id: 'duo', n: '一念', tag: '锁定技', d: '锁定技，游戏开始时，你获得2枚“光”和1枚“暗”。你每造成1点伤害，将1枚“光”转化为“暗”；你每于弃牌阶段外弃置一张牌，将1枚“暗”转化为“光”。',
-    start(G, p) { p.v.light = 2; p.v.dark = 1; }, async onDeal(G, p, t, n) { const k = Math.min(n, p.v.light); p.v.light -= k; p.v.dark += k; if (k) await G.note(p, '一念', `${k} 枚“光”转化为“暗”`); }, async onDiscard(G, p, n) { const k = Math.min(n, p.v.dark); p.v.dark -= k; p.v.light += k; if (k) await G.note(p, '一念', `${k} 枚“暗”转化为“光”`); }, badge: p => [`光${p.v.light ?? 0}`, `暗${p.v.dark ?? 0}`]},
+    start(G, p) { p.v.light = 2; p.v.dark = 1; }, async onDeal(G, p, t, n) { const k = Math.min(n, p.v.light); p.v.light -= k; p.v.dark += k; if (k) await G.note(p, '一念', `${k} 枚“光”转化为“暗”`); }, async onDiscard(G, p, n) { const k = Math.min(n, p.v.dark); p.v.dark -= k; p.v.light += k; if (k) await G.note(p, '一念', `${k} 枚“暗”转化为“光”`); }, badge: p => [`光${p.v.light ?? 0}`, `暗${p.v.dark ?? 0}`], say: p => `${p.v.light ?? 0} 枚“光”、${p.v.dark ?? 0} 枚“暗”：出牌阶段开始时，“光”多得到「辉耀」，否则得到「暗影」`},
   {id: 'form', n: '神魔', tag: '锁定技', d: '锁定技，出牌阶段开始时，若你的“光”数大于“暗”数，你获得〖辉耀〗，否则你获得〖暗影〗，均持续至此阶段结束。',
     async playStart(G, p) { if (p.v.light > p.v.dark) { p.t.glow = p.v.light - 1; p.t.far = 1; await G.skill(p, '神魔', '获得〖辉耀〗'); } else { p.t.shade = p.v.dark; await G.skill(p, '神魔', '获得〖暗影〗'); } }},
   {id: 'glow', n: '辉耀', tag: '衍生技', d: '锁定技，你使用【突袭】无距离限制且可以多使用X张【突袭】（X为你获得此技能时的“光”数−1）。', moreHit: (G, p) => p.t.glow || 0},
@@ -229,7 +229,7 @@ add('yanguan', '严关', '不闭之门', '辅', '027', 4, '过这道门，先过
         const k = await G.choose(t, `${p.n}的「盾甲」：选择一项`, o, () => { const v = l => l.map(x => G.att(t, x)); return !a.length ? 2 : !b.length ? 1 : G.att(t, p) >= .8 ? (Math.min(...v(a)) >= Math.min(...v(b)) ? 1 : 2) : Math.max(...v(a)) >= Math.max(...v(b)) ? 1 : 2; }), src = k === 1 ? t : p;
         const x = await G.chooseTarget(p, k === 1 ? `「盾甲」：令${t.n}对谁使用【突袭】？` : '「盾甲」：对谁使用【突袭】？', k === 1 ? a : b, l => G.foes(p, l.filter(x => G.soft(src, x)))[0] || G.foes(p, l)[0] || l.slice().sort((a, b) => G.att(p, b) - G.att(p, a))[0]); G.log(`${G.nm(src)}视为对${G.nm(x)}使用【突袭】`); await G.ev('skill', {p: src, n: '盾甲', ts: [x]}); await G.attack(src, [x], {tag: p, far: true}); },
       // 先找两项都能打到敌人的；同伴会挑能打到敌人的那项，有一项就行
-      ai(G, p) { const x = G.cheap(p, p.hand)[0]; if (!x || G.val(p, x) >= 7) return; const f = G.foes(p, G.others(p).filter(t => G.soft(p, t))), l = any(G, p).map(t => [t, gateAims(G, p, t).filter(l => l.length)]).filter(([t, ls]) => ls.length && (G.att(p, t) <= -.8 ? ls.some(l => l.some(x => f.includes(x))) : ls.every(l => l.some(x => f.includes(x))))).sort((a, b) => G.att(p, a[0]) - G.att(p, b[0])); return l.length && {score: 53, targets: [l[0][0]]}; }}, badge: p => ['蓄力', p.v.guard || 0]},
+      ai(G, p) { const x = G.cheap(p, p.hand)[0]; if (!x || G.val(p, x) >= 7) return; const f = G.foes(p, G.others(p).filter(t => G.soft(p, t))), l = any(G, p).map(t => [t, gateAims(G, p, t).filter(l => l.length)]).filter(([t, ls]) => ls.length && (G.att(p, t) <= -.8 ? ls.some(l => l.some(x => f.includes(x))) : ls.every(l => l.some(x => f.includes(x))))).sort((a, b) => G.att(p, a[0]) - G.att(p, b[0])); return l.length && {score: 53, targets: [l[0][0]]}; }}, badge: p => ['蓄力', p.v.guard || 0], say: p => `蓄力 ${p.v.guard || 0}/2：受到伤害时可以用「天地」消耗，减少这次伤害`},
   {id: 'wall', tank: ['guard', 2], n: '天地', tag: '蓄力技', d: '蓄力技（0/2），当以〖盾甲〗使用的【突袭】造成伤害后，你获得1点蓄力值。当你受到伤害时，你可以消耗X点蓄力值，令此伤害-X。若此伤害因此减至0，此伤害结算结束时，你可以再消耗1点蓄力值，视为对一名与你距离1以内的其他角色使用一张【突袭】。',
     async soften(G, p, n) { const m = Math.min(n, p.v.guard || 0); if (!m) return 0; const x = await G.choose(p, `「天地」：你将受到 ${n} 点伤害，消耗几点蓄力值？`, Array.from({length: m}, (_, i) => [i + 1, `消耗 ${i + 1} 点，伤害 -${i + 1}`]), () => m, true); if (!x) return 0; p.v.guard -= x; await G.skill(p, '天地', `伤害 -${x}`); return x; },
     async softened(G, p) { if (!p.v.guard) return; const l = G.others(p).filter(t => G.dist(p, t) <= 1 && !G.lone(t, p)); const t = await G.chooseTarget(p, '「天地」：再消耗 1 点蓄力值，视为对距离 1 以内的一人使用【突袭】？', l, l => prey(G, p, l)[0], true); if (t) { p.v.guard--; await G.skill(p, '天地', '反击', [t]); await G.attack(p, [t]); } }}
@@ -251,7 +251,7 @@ add('luoqi', '骆七', '夜市庄家', '法', '029', 3, '下注前，先看看�
 
 add('songxiao', '宋箫', '潮上箫声', '法', '030', 3, '一曲吹完，船也该到岸了。', [
   {id: 'note', n: '惊鸿', tag: '触发', d: '当你使用或打出的牌结算结束后，进入弃牌堆前，你可以将之置于角色牌上，称为“音”（至多四张）。',
-    async keepCard(G, p, c) { p.v.yin = p.v.yin || []; if (p.v.yin.length >= 4 || !await G.yes(p, `「惊鸿」：将${G.cn(c)}作为“音”？（已有 ${p.v.yin.length} 张：${p.v.yin.map(x => SUITS[x.s]).join('') || '无'}）`, () => true)) return; p.v.yin.push(c); G.log(`${G.nm(p)}将${G.cn(c)}作为“音”`); await G.note(p, '惊鸿', '收为“音”', [], c); return true; }, badge: p => p.v.yin?.length ? ['音', p.v.yin.map(c => SUITS[c.s]).join('')] : null, stash: p => ['音', p.v.yin, true]},
+    async keepCard(G, p, c) { p.v.yin = p.v.yin || []; if (p.v.yin.length >= 4 || !await G.yes(p, `「惊鸿」：将${G.cn(c)}作为“音”？（已有 ${p.v.yin.length} 张：${p.v.yin.map(x => SUITS[x.s]).join('') || '无'}）`, () => true)) return; p.v.yin.push(c); G.log(`${G.nm(p)}将${G.cn(c)}作为“音”`); await G.note(p, '惊鸿', '收为“音”', [], c); return true; }, badge: p => p.v.yin?.length ? ['音', p.v.yin.map(c => SUITS[c.s]).join('')] : null, say: p => `${p.v.yin.length} 张“音”（${p.v.yin.map(c => SUITS[c.s]).join('')}）：「长恨」可以移去花色不同的几张来发动`, stash: p => ['音', p.v.yin, true]},
   {id: 'elegy', n: '长恨', tag: '主动', d: '出牌阶段限一次，你可以移去一至三张花色各不相同的“音”，选择一项（X为你移去的“音”数）：\n①视为对至多X名其他角色使用一张【鼓噪】；\n②视为对至多X名角色使用一张【放灯】。此牌结算结束后，若有其他角色因此回复过体力，你将角色牌翻面。\n若你以此法移去了三张“音”，你摸一张牌。',
     act: {why: (G, p) => p.t.elegy ? USED : '还没有“音”', can: (G, p) => !p.t.elegy && p.v.yin?.length > 0,
       async run(G, p) { const me = G.att, hurt = () => G.alive().filter(t => t.hp < t.max && !G.barred(t, p, 'lantern') && (t === p || G.can(p, t))), uniq = [...new Map(p.v.yin.map(c => [c.s, c])).values()], cs = [];
@@ -271,7 +271,7 @@ add('ruanxiang', '阮香', '胭脂巷主', '法', '031', 3, '试试这一盒，�
         if (k === 1) { p.t.charm = t; G.log(`${G.nm(t)}不能响应下一张【突袭】`); G.harm(p, t, .4); return; } G.harm(p, t, .4); await G.takeSome(p, t, 2, n => `「魅力」：获得${t.n}的${n}张牌`, c => G.steal(p, t, c)); G.log(`${G.nm(p)}获得${G.nm(t)}的两张牌`); await G.ev('move', {from: t, to: p, n: 2}); },
       ai(G, p) { const h = shots(G, p).filter(c => G.usable(p, c)), c = G.cheap(p, p.hand.filter(c => !h.includes(c) || h.length > 1))[0], e = h.find(x => x !== c), t = e ? prey(G, p, near(G, p), e)[0] : p.v.heart?.length && prey(G, p, any(G, p), p.v.heart[0])[0]; return t && c && G.val(p, c) < 6 && {score: 57.5, cards: [c], targets: [t]}; }}},
   {id: 'heart', n: '失心', tag: '触发', d: '弃牌阶段开始时，若你于本回合内未造成伤害且“心”的数量小于2，你可以摸两张牌，然后将一张手牌扣置于角色牌上，称为“心”。\n出牌阶段，你可以将一张“心”当无距离限制的【突袭】使用，此【突袭】不计入使用次数。',
-    async preDiscard(G, p) { p.v.heart = p.v.heart || []; if (p.t.dealt || p.v.heart.length >= 2 || !await G.yes(p, '「失心」：摸两张牌，然后扣置一张手牌作为“心”？', () => true)) return; await G.skill(p, '失心'); await G.draw(p, 2); const [c] = await G.chooseCards(p, {title: '「失心」：扣置一张手牌作为“心”', list: p.hand, min: 1}); if (c) { await G.take(p, c, true); p.v.heart.push(c); } }, badge: p => p.v.heart?.length ? ['心', p.v.heart.length] : null, stash: p => ['心', p.v.heart],
+    async preDiscard(G, p) { p.v.heart = p.v.heart || []; if (p.t.dealt || p.v.heart.length >= 2 || !await G.yes(p, '「失心」：摸两张牌，然后扣置一张手牌作为“心”？', () => true)) return; await G.skill(p, '失心'); await G.draw(p, 2); const [c] = await G.chooseCards(p, {title: '「失心」：扣置一张手牌作为“心”', list: p.hand, min: 1}); if (c) { await G.take(p, c, true); p.v.heart.push(c); } }, badge: p => p.v.heart?.length ? ['心', p.v.heart.length] : null, say: p => `${p.v.heart.length} 张扣着的“心”：「失心」可以拿来当【突袭】用，没有距离限制`, stash: p => ['心', p.v.heart],
     act: {hit: true, why: (G, p) => '还没有“心”', can: (G, p) => p.v.heart?.length > 0, targets: {min: 1, max: (G, p) => 1 + G.sum(p, 'hitTargets'), f: (G, p, t) => t !== p && G.can(p, t)},
       async run(G, p, cs, ts) { const [c] = await G.chooseCards(p, {title: '「失心」：使用哪张“心”？', list: p.v.heart, min: 1, ai: () => [p.v.heart[0]]}); p.v.heart.splice(p.v.heart.indexOf(c), 1); await G.skill(p, '失心', '', ts); await G.use(p, c, ts, {as: 'hit', conv: true, free: true, far: true}); },
       ai(G, p) { const c = p.v.heart[0], l = prey(G, p, any(G, p), c), t = l.includes(p.t.charm) ? p.t.charm : l[0]; return t && {score: 56.7, targets: [t]}; }}}
@@ -282,12 +282,12 @@ add('niudun', '牛敦', '炉火铁匠', '战', '051', 4, '烫手的活，才叫�
     async onAim(G, p, t, ts, plus) { if (p.t.burn || G.cur !== p || ts.length !== 1 || !await G.yes(p, `「舍生」：失去 1 点体力，令对${ts[0].n}的【突袭】伤害 +1？`, () => (p.hp > 2 || p.hp > 1 && (!p.v.just || p.v.heat)) && G.att(p, t) >= .8 && (t.hand.length <= 2 || t.hp + t.shield <= 2))) return; p.t.burn = 1; await G.skill(p, '舍生', '', ts); plus.dmg++; await G.loseHp(p, 1); }},
   {id: 'just', once: 'just', n: '正义', tag: '限定技', d: '限定技，当你进入濒死状态时，你可以将体力回复至1点并获得3枚“热”。当你使用【突袭】时或成为【突袭】的目标后，若你有“热”，你移去1枚“热”并回复1点体力。',
     async onDying(G, p) { if (p.v.just || !await G.yes(p, '「正义」：将体力回复至 1 点并获得 3 枚“热”？（每局一次）', () => true)) return; p.v.just = 1; p.v.heat = 3; p.hp = 1; await G.skill(p, '正义', '体力回复至 1 点'); },
-    async heatUp(G, p) { if (!p.v.heat) return; p.v.heat--; await G.skill(p, '正义', '移去 1 枚“热”'); await G.heal(p, 1); }, async onHitUse(G, p) { await this.heatUp(G, p); return 0; }, async aimed(G, p) { await this.heatUp(G, p); }, badge: p => p.v.heat ? ['热', p.v.heat] : null}
+    async heatUp(G, p) { if (!p.v.heat) return; p.v.heat--; await G.skill(p, '正义', '移去 1 枚“热”'); await G.heal(p, 1); }, async onHitUse(G, p) { await this.heatUp(G, p); return 0; }, async aimed(G, p) { await this.heatUp(G, p); }, badge: p => p.v.heat ? ['热', p.v.heat] : null, say: p => `${p.v.heat} 枚“热”：使用【突袭】或成为【突袭】的目标后，移去 1 枚并回复 1 点体力`}
 ]);
 
 add('bixiang', '毕响', '车队鞭手', '射', '006', 4, '别吵，让我响完！', [
   {id: 'flare', tank: ['flare', 3], n: '炽热', tag: '蓄力技', d: '蓄力技（0/3），你每造成1点伤害，获得1点蓄力值。每名角色的回合开始时，你可以消耗3点蓄力值，摸三张牌。',
-    onDeal(G, p, t, n) { p.v.flare = Math.min(3, (p.v.flare || 0) + n); }, badge: p => ['蓄力', p.v.flare || 0],
+    onDeal(G, p, t, n) { p.v.flare = Math.min(3, (p.v.flare || 0) + n); }, badge: p => ['蓄力', p.v.flare || 0], say: p => `蓄力 ${p.v.flare || 0}/3：满 3 点后，任何人的回合开始时可以发动「炽热」，摸三张牌`,
     async seeStart(G, p, q) { if ((p.v.flare || 0) < 3 || !await G.yes(p, `「炽热」：消耗 3 点蓄力值，摸三张牌？（${q === p ? '你' : q.n}的回合开始）`, () => true)) return; p.v.flare -= 3; await G.skill(p, '炽热', '消耗 3 点蓄力值'); await G.draw(p, 3); }},
   {id: 'volley', n: '飞炮', tag: '触发', d: '当其他角色于你的回合外受到伤害后，若伤害来源不为你，你可以对其使用一张无距离限制的【突袭】。',
     async seeDamage(G, p, t, src) { if (t === p || src === p || G.cur === p || !t.alive || !G.can(p, t) || G.lone(t, p)) return;
@@ -345,7 +345,7 @@ async function place(G, p, was, now, star, c) {
 }
 add('tiange', '田格', '画街人', '法', '008', 3, '你已经站在我的格子里了。', [
   {id: 'stone', n: '落子', tag: '触发', d: '你的回合内，当你使用一张与本回合上一张你使用的牌颜色不同的牌后，你可以选择一项：\n①摸一张牌，然后弃置一张牌。\n②横置一名其他角色的角色牌，然后令其摸一张牌。\n③若你的角色牌正面朝上，对所有角色牌横置的角色各造成1点伤害，然后将你的角色牌翻面。',
-    used: (G, p, c, k, was, now) => place(G, p, was, now, false, c), orderBonus: alternate, badge: p => p.v.fate ? null : ['落子', p.v.stones || 0]},
+    used: (G, p, c, k, was, now) => place(G, p, was, now, false, c), orderBonus: alternate, badge: p => p.v.fate ? null : ['落子', p.v.stones || 0], say: p => `${p.v.stones || 0}/10 枚“落子”：每发动一次「落子」得 1 枚，满 10 枚「无悔」成功`},
   {id: 'resolve', quest: 'fate', n: '无悔', tag: '使命技', d: '使命技，你每发动一次〖落子〗，获得1枚“落子”。\n成功：当你的“落子”数达到10时，你移去所有“落子”，摸三张牌，失去〖落子〗并获得〖天元〗。\n失败：当你进入濒死状态时，你移去所有“落子”，将体力回复至1点，然后摸两张牌。',
     async onDying(G, p) { if (p.v.fate) return; p.v.fate = 'lost'; p.v.stones = 0; p.hp = 1; await G.skill(p, '无悔', '使命失败，体力回复至 1 点'); await G.draw(p, 2); }},
   {id: 'tengen', n: '天元', tag: '衍生技', d: '（使命成功后获得）你的回合内，当你使用一张与本回合上一张你使用的牌颜色不同的牌后，你可以选择一项：\n①摸一张牌。\n②横置一名其他角色的角色牌。\n③对所有角色牌横置的其他角色各造成1点伤害，然后重置这些角色的角色牌。',
@@ -391,7 +391,7 @@ add('jitong', '纪桐', '油伞匠', '射', '037', 4, '伞撑开了，你省点�
 
 add('guying', '谷应', '传话人', '辅', '038', 3, '他说……我再替他说一遍！', [
   {id: 'waves', n: '逐浪', tag: '触发', d: '每轮开始时，你可以选择一种本局游戏未以此法选择过的花色。本轮内，当一名角色使用或打出该花色的牌后，你可以令其摸一张牌（每轮每名角色限一次）。',
-    badge: p => p.r.suit >= 0 ? ['浪', SUITS[p.r.suit]] : null,
+    badge: p => p.r.suit >= 0 ? ['浪', SUITS[p.r.suit]] : null, say: p => `「逐浪」本轮选了${SUITS[p.r.suit]}：有人使用或打出这种花色的牌后，可以令其摸一张牌`,
     async roundStart(G, p) { const l = [0, 1, 2, 3].filter(s => p.v.free || !p.v.sung?.includes(s)); if (!l.length) return; const n = s => p.hand.filter(c => c.s === s).length;
       const s = await G.choose(p, '「逐浪」：本轮选择哪种花色？', l.map(s => [s, SUITS[s]]), () => l.slice().sort((a, b) => n(b) - n(a))[0], true); if (s == null) return; p.r.suit = s; (p.v.sung = p.v.sung || []).push(s); p.r.sung = []; await G.skill(p, '逐浪', '本轮选择' + SUITS[s]); },
     async seeUsed(G, p, q, c) { if (c.s !== p.r.suit || !q.alive || p.r.sung.includes(q.i)) return; const k = await G.choose(p, `「逐浪」：${q === p ? '你' : q.n}用了${SUITS[c.s]}牌，令${q === p ? '自己' : '其'}摸一张牌？`, [[1, '摸一张牌'], ...(q === p ? [] : [[2, `本轮不再问${q.n}`]])], () => q === p || G.att(p, q) <= -.8 ? 1 : null, true); if (!k) return;
@@ -422,7 +422,7 @@ add('zhaisheng', '翟升', '沙丘滑翔人', '射', '035', 3, '再等等……�
     hitTargets: (G, p) => p.t.shape === 'fire' ? 1 : 0,
     async hitDone(G, p, hurt) { if (p.t.shape === 'water' && hurt && p.hp < p.max) { await G.skill(p, '藏形', '“水”'); await G.heal(p, 1); } },
     async onAim(G, p, t) { if (p.t.shape !== 'wind' || !G.cards(t).length || !await G.yes(p, `「藏形」：弃置${t.n}的一张牌？`, () => G.att(p, t) >= .8)) return; await G.skill(p, '藏形', '“风”', [t]); await G.discard(t, [await G.pickFrom(p, t, `「藏形」：弃置${t.n}的哪张牌？`)], false, p); },
-    badge: p => ['形', (p.v.shape || []).map(k => FORM[k][0]).join('')]},
+    badge: p => ['形', (p.v.shape || []).map(k => FORM[k][0]).join('')], say: p => `「藏形」的标记：${(p.v.shape || []).map(k => `“${FORM[k][0]}”`).join('')}${twin(p) ? `，两枚相同，得到「${FORM[twin(p)][1]}」` : '，两枚相同时得到对应的技能'}`},
   {id: 'ember', n: '掌火', tag: '衍生技', d: '你的回合结束时，你可以令一名本回合受到过你伤害的角色失去1点体力。',
     onDeal(G, p, t) { (p.t.burnt = p.t.burnt || []).push(t); },
     async turnEnd(G, p, q) { if (q !== p || twin(p) !== 'fire') return; const t = await G.chooseTarget(p, '「掌火」：令谁失去 1 点体力？', G.others(p).filter(t => p.t.burnt?.includes(t)), l => G.foes(p, l).sort((a, b) => a.hp - b.hp)[0], true); if (t) { await G.skill(p, '掌火', '', [t]); if (!await G.spared(t, p, '掌火')) await G.loseHp(t, 1, p); } }},
@@ -445,7 +445,7 @@ add('wuqiao', '乌橇', '盐橇手', '射', '018', 3, '追得上再说。', [
     async onAim(G, p, t) { if (!await G.yes(p, `「疾射」：摸一张牌${t.m.sand ? '' : `，再放一张手牌在${t.n}的角色牌上作为“砂”`}？`, () => true)) return; await G.skill(p, '疾射', '', [t]); await G.draw(p, 1); if (t.m.sand || !p.alive || !t.alive || G.over) return;
       const [c] = await G.chooseCards(p, {title: `「疾射」：把哪张手牌放在${t.n}那里作为“砂”？`, list: p.hand, min: 1}); if (!c) return; await G.take(p, c, true); t.m.sand = c; G.log(`${G.nm(p)}把${G.cn(c)}放在${G.nm(t)}处作为“砂”`); await G.ev('mark', {p: t}); if (c.k === 'poison') await G.bane(p, [c]); }},
   {id: 'dune', n: '黑砂', tag: '觉醒技', d: '觉醒技，你的回合开始时，若所有其他角色的角色牌上均有“砂”，你加1点体力上限，回复1点体力，然后获得〖流砂〗。',
-    async turnStart(G, p) { if (p.v.dune || !G.others(p).every(t => t.m.sand)) return; p.v.dune = 1; p.max++; await G.skill(p, '黑砂', '觉醒，加 1 点体力上限，获得〖流砂〗'); await G.heal(p, 1); }, badge: p => p.v.dune ? ['觉醒', ''] : null},
+    async turnStart(G, p) { if (p.v.dune || !G.others(p).every(t => t.m.sand)) return; p.v.dune = 1; p.max++; await G.skill(p, '黑砂', '觉醒，加 1 点体力上限，获得〖流砂〗'); await G.heal(p, 1); }, badge: p => p.v.dune ? ['觉醒', ''] : null, say: p => '「黑砂」已觉醒，得到「流砂」'},
   {id: 'quicksand', n: '流砂', tag: '衍生技', d: '出牌阶段，你可以获得一名其他角色角色牌上的“砂”，然后对其造成1点伤害。',
     act: {why: (G, p) => p.v.dune ? '没有人有“砂”' : '要等「黑砂」觉醒', can: (G, p) => !!p.v.dune && any(G, p).some(t => t.m.sand), targets: {min: 1, max: 1, f: (G, p, t) => t !== p && !!t.m.sand && G.can(p, t)},
       async run(G, p, cs, ts) { const t = ts[0], c = t.m.sand; await G.skill(p, '流砂', '', ts); if (await G.spared(t, p, '流砂')) return; t.m.sand = null; G.give(p, c); G.log(`${G.nm(p)}获得${G.cn(c)}`); await G.damage(t, 1, p); },
@@ -461,7 +461,7 @@ add('ronghui', '荣晖', '逃学少爷', '战', '019', 4, '看清楚了吗？那
     async onDeal(G, p) { const l = p.v.stars || []; if (!l.length) return; const [c] = await G.chooseCards(p, {title: '「归尘」：将一张“星削”移出游戏？', list: l, min: 1, max: 1, opt: true, ai: () => G.cheap(p, l).slice(0, 1)}); if (!c) return; l.splice(l.indexOf(c), 1); G.out.push(c); await G.skill(p, '归尘', `将${G.cn(c)}移出游戏`); },
     async seeDie(G, p, t, src) { const s = p.v.stars; if (src !== p || !s?.length) return; p.v.stars = []; s.forEach(c => G.give(p, c)); await G.skill(p, '归尘', `获得全部 ${s.length} 张“星削”`); },
     async fall(G, p) { const s = p.v.stars; if (!s?.length) return; p.v.stars = []; G.disc.push(...s); await G.skill(p, '归尘', `${s.length} 张“星削”落尽`); await G.loseHp(p, s.length); },
-    async turnEnd(G, p, q) { if (q === p) await this.fall(G, p); }, async turned(G, p) { await this.fall(G, p); }, badge: p => p.v.stars?.length ? ['星削', p.v.stars.length] : null, stash: p => ['星削', p.v.stars, true]}
+    async turnEnd(G, p, q) { if (q === p) await this.fall(G, p); }, async turned(G, p) { await this.fall(G, p); }, badge: p => p.v.stars?.length ? ['星削', p.v.stars.length] : null, say: p => `${p.v.stars.length} 张“星削”：回合结束或翻面后全部弃掉，失去等量的体力`, stash: p => ['星削', p.v.stars, true]}
 ]);
 
 /* 电脑排“傀”的顺序：别人回合里用得出去的放前面，用不了的垫底；保命的牌留在手里，不超过手牌上限。一轮最多用掉“其他人数”那么多张，再多扣几张备选就够，全囤着会把牌堆抽干 */
@@ -472,11 +472,11 @@ function rehearse(G, p) {
 }
 add('jiazhen', '贾真', '替身戏子', '刺', '016', 3, '你问的是哪一个我？', [
   {id: 'understudy', n: '秘影', tag: '锁定技', d: '锁定技，你跳过出牌阶段。弃牌阶段开始时，你可以将任意张手牌以任意顺序背面向上置于角色牌上，称为“傀”。你的回合开始时，你获得所有“傀”。',
-    noPlay: () => true, badge: p => p.v.dolls?.length ? ['傀', p.v.dolls.length] : null, stash: p => ['傀（左边的在最上方）', p.v.dolls],
+    noPlay: () => true, badge: p => p.v.dolls?.length ? ['傀', p.v.dolls.length] : null, say: p => `${p.v.dolls.length} 张扣着的“傀”：别人的出牌阶段结束时，「秘操」可以使用最上方的一张`, stash: p => ['傀（左边的在最上方）', p.v.dolls],
     async preDiscard(G, p) { const cs = await G.chooseCards(p, {title: '「秘影」：把任意张手牌扣下作为“傀”？先点的在最上方，先用。', list: p.hand, min: 1, max: p.hand.length, opt: true, order: true, ai: () => rehearse(G, p).slice(0, G.others(p).length + 4)}); if (!cs.length) return; for (const c of cs) await G.take(p, c, true); p.v.dolls = [...(p.v.dolls || []), ...cs]; await G.skill(p, '秘影', `扣下 ${cs.length} 张“傀”`); },
     async turnStart(G, p) { const l = p.v.dolls; if (!l?.length) return; p.v.dolls = []; l.forEach(c => G.give(p, c)); await G.skill(p, '秘影', `收回 ${l.length} 张“傀”`); }},
   {id: 'puppet', n: '秘操', tag: '触发', d: '其他角色的出牌阶段结束时，你可以使用最上方的一张“傀”。你以此法使用牌时，以该角色为起点计算距离。其他角色的弃牌阶段结束时，你可以将其于此阶段弃置的一张仍在弃牌堆里的牌背面向上置于“傀”的最下方。',
-    turnStart(G, p) { p.v.still = 0; }, badge: p => p.v.still ? ['秘操', '失效'] : null,
+    turnStart(G, p) { p.v.still = 0; }, badge: p => p.v.still ? ['秘操', '失效'] : null, say: p => '「秘操」失效，到自己的下回合开始为止',
     async seePlayEnd(G, p, q) { const c = p.v.dolls?.[0]; if (q === p || !c || p.v.still) return; p.via = q;
       try { const k = G.kind(p, c); if (k === 'poison' || !G.usable(p, c)) return; const sp = G.spec(p, c, k), say = `「秘操」：${q.n}的出牌阶段结束，使用最上方的“傀”${G.cn(c)}`, plan = () => G.aiPlay(p, [c]); let ts;
         if (sp.auto) { if (!await G.yes(p, say + '？', () => k === 'edge' || !!plan().card, KINDS[k].d)) return; ts = sp.list; }
@@ -510,14 +510,14 @@ add('cuidou', '崔豆', '炒豆摊主', '射', '036', 3, '刚出锅的，接着�
       if (A.length) plus.dmg++; if (B.length) await G.takeSome(p, t, 2, n => `「火力」：弃掉${t.n}的${n}张牌`, c => G.discard(t, [c], false, p)); }}
 ]);
 
-mark('hawk', {bad: true, tag: () => '鹰', say: () => '有一张扣着的“鹰”'});
+mark('hawk', {bad: true, tag: () => '鹰', say: () => '「飞鹰」扣着的“鹰”：放“鹰”的角色计算与其的距离视为 1'});
 /* ---------- 扶桑一族 ---------- */
 /* 同族：角色牌上写着同一个 clan。官方规则里“同族角色”包括自己，写“其他同族角色”时才不包括。没登场的蒙面人不算 */
 const kin = (G, p) => G.order(p).filter(q => q.h.clan && q.h.clan === p.h.clan);
 const reach = (G, q) => G.others(q).filter(t => G.can(q, t) && !G.lone(t, q) && (q.t.far || G.inR(q, t)));
 /* 电脑看这张突袭会不会被防具挡掉 */
 const FUSANG = {id: 'fusang', n: '扶桑', tag: '宗族技', d: '宗族技，出牌阶段结束时，若你于本回合内：\n①造成过伤害，你可以摸一张牌，然后将一张手牌扣置于你的角色牌上，称为“援”；\n②未造成过伤害，你可以将一张手牌交给一名其他同族角色，视为其使用一张【突袭】，此【突袭】的目标由你指定。\n当你成为【突袭】的目标后，你可以观看所有同族角色的“援”，然后可以获得其中一张牌。',
-    badge: p => p.v.aid?.length ? ['援', p.v.aid.length] : null, stash: p => ['援', p.v.aid],
+    badge: p => p.v.aid?.length ? ['援', p.v.aid.length] : null, say: p => `${p.v.aid.length} 张扣着的“援”：同族角色成为【突袭】的目标后，可以观看并拿走一张`, stash: p => ['援', p.v.aid],
     async playEnd(G, p) {
       if (p.t.did) {
         if (!await G.yes(p, '「扶桑」：摸一张牌，再把一张手牌扣在自己的角色牌上作为“援”？', () => true)) return; await G.skill(p, '扶桑', '摸一张牌，扣下一张“援”'); await G.draw(p, 1); if (!p.alive || G.over) return;
@@ -543,10 +543,10 @@ add('yuexian', '越舷', '跳帮手', '战', '053', 4, '就你了，别看别人
       const c = await G.respond(p, `「空明」：${q.n}的【突袭】结算完了，对其使用一张【突袭】？`, c => G.isHit(p, c), l => { const ok = l.filter(c => G.soft(p, q, c.nat) && lands(p, q, c)); return G.att(p, q) >= .8 && ok.length ? G.cheap(p, ok)[0] : null; });
       if (!c || !q.alive) return; p.t.riposte = 1; await G.skill(p, '空明', '', [q]); await G.use(p, c, [q], {as: 'hit', free: true}); }},
   {id: 'duelist', n: '一决', tag: '觉醒技', d: '觉醒技，准备阶段，若你于本局游戏内累计造成过至少6点伤害，你摸三张牌，弃置装备区里的所有牌，然后回复X点体力并获得〖二天〗（X为你以此法弃置的牌数）。',
-    badge: p => p.v.twain ? ['觉醒', ''] : ['一决', `${Math.min(6, p.v.did || 0)}/6`],
+    badge: p => p.v.twain ? ['觉醒', ''] : ['一决', `${Math.min(6, p.v.did || 0)}/6`], say: p => p.v.twain ? '「一决」已觉醒，得到「二天」' : `「一决」：累计造成了 ${Math.min(6, p.v.did || 0)}/6 点伤害，满 6 点后在准备阶段觉醒`,
     async prep(G, p) { if (p.v.twain || (p.v.did || 0) < 6) return; p.v.twain = 1; await G.skill(p, '一决', '觉醒，获得〖二天〗'); await G.draw(p, 3); if (!p.alive || G.over) return; const l = G.eqs(p); await G.discard(p, l); await G.heal(p, l.length); }},
   {id: 'twosky', n: '二天', tag: '衍生技', d: '锁定技，当你使用的【突袭】结算结束后，若此牌：\n①造成过伤害，你亮出牌堆顶的X+2张牌（X为你已损失的体力值），获得其中的非装备牌，将其余的牌置入弃牌堆。每以此法置入弃牌堆一张装备牌，你回复1点体力；\n②未造成伤害，你使用的下一张【突袭】无视目标角色的防具且不可被响应。',
-    badge: p => p.v.sure ? ['二天', '必中'] : null,
+    badge: p => p.v.sure ? ['二天', '必中'] : null, say: p => '「二天」：下一张【突袭】无视防具，且不能被响应',
     async onHitUse(G, p, ts, all) { if (p.v.sure) { p.v.sure = 0; all.pierce = all.mute = true; await G.note(p, '二天', '无视防具，不可被响应', ts); } return 0; },
     async hitEnd(G, p, q, ts, hurt) { if (q !== p || !p.v.twain) return; if (!hurt) { p.v.sure = 1; await G.note(p, '二天', '下一张【突袭】无视防具，不可被响应'); return; }
       const n = p.max - p.hp + 2; if (!G.need(n)) return; const l = Array.from({length: n}, () => G.top()), got = l.filter(c => KINDS[c.k].type !== 'e'), eq = n - got.length; await G.skill(p, '二天', '亮出' + l.map(c => G.cn(c)).join('、')); await G.ev('pool', {p, cs: l.slice(), n: '二天'});
@@ -575,7 +575,7 @@ add('miniang', '蜜娘', '摘崖蜜的', '刺', '054', 3, '从上头来的，才
 
 add('dengyidao', '邓一刀', '剖鱼人', '战', '055', 4, '一刀就够。', [
   {id: 'swallow', n: '燕返', tag: '主动', d: '出牌阶段限一次，你可以失去1点体力并摸两张牌，然后选择一项：\n①本阶段你计算与其他角色的距离−1，且你可以多使用一张【突袭】；\n②直到你的下回合开始，其他角色计算与你的距离+1；\n背水：失去1点体力。',
-    near: (G, p) => p.t.swift ? 1 : 0, far: (G, p) => p.v.mist ? 1 : 0, turnStart(G, p) { p.v.mist = 0; }, playEnd(G, p) { p.t.swift = 0; }, badge: p => p.v.mist ? ['燕返', '+1'] : null,
+    near: (G, p) => p.t.swift ? 1 : 0, far: (G, p) => p.v.mist ? 1 : 0, turnStart(G, p) { p.v.mist = 0; }, playEnd(G, p) { p.t.swift = 0; }, badge: p => p.v.mist ? ['燕返', '+1'] : null, say: p => '「燕返」：别人计算与自己的距离 +1，到自己的下回合开始为止',
     act: {why: () => USED, can: (G, p) => !p.t.swallow,
       async run(G, p) { p.t.swallow = 1; await G.skill(p, '燕返', '失去 1 点体力，摸两张牌'); await G.loseHp(p, 1); if (!p.alive || G.over) return; await G.draw(p, 2); if (!p.alive || G.over) return;
         const k = await G.choose(p, '「燕返」：选择一项', [[1, '本阶段你到别人的距离 -1，可以多使用一张【突袭】'], [2, '到你的下回合开始，别人到你的距离 +1'], [3, '背水：再失去 1 点体力，两项都执行']], () => {
@@ -584,7 +584,7 @@ add('dengyidao', '邓一刀', '剖鱼人', '战', '055', 4, '一刀就够。', [
         if (k !== 2) { p.t.swift = 1; p.t.moreHit = (p.t.moreHit || 0) + 1; } if (k !== 1) p.v.mist = 1; await G.ev('mark', {p}); },
       ai: (G, p) => (p.hp > 2 || p.hp === 2 && p.hand.some(c => c.k === 'soup')) && shots(G, p, any(G, p).filter(t => G.dist(p, t) - 1 <= G.range(p))).length && {score: 89}}},
   {id: 'snow', tank: ['snow', 4], n: '细雪', tag: '蓄力技', d: '蓄力技（0/4），当你发动〖燕返〗的背水选项时，你获得2点蓄力值；当你使用的【突袭】造成伤害后，你获得1点蓄力值。\n结束阶段，你可以消耗4点蓄力值，进行四次判定。每次判定结果为红色，你回复1点体力；为黑色，你摸一张牌。',
-    badge: p => ['蓄力', p.v.snow || 0], onHit(G, p) { cap(p, 'snow', 4); },
+    badge: p => ['蓄力', p.v.snow || 0], say: p => `蓄力 ${p.v.snow || 0}/4：满 4 点后，结束阶段可以发动「细雪」，判定四次来回复体力或摸牌`, onHit(G, p) { cap(p, 'snow', 4); },
     async end(G, p) { if ((p.v.snow || 0) < 4 || !await G.yes(p, '「细雪」：消耗 4 点蓄力值，进行四次判定？红色回复 1 点体力，黑色摸一张牌。', () => true)) return; p.v.snow = 0; await G.skill(p, '细雪', '消耗 4 点蓄力值，判定四次');
       for (let i = 0; i < 4 && p.alive && !G.over; i++) { const c = await G.flip(p, '细雪'); if (G.over) return; if (red(c)) await G.heal(p, 1); else await G.draw(p, 1); } }},
   FUSANG
@@ -594,7 +594,7 @@ add('dengyidao', '邓一刀', '剖鱼人', '战', '055', 4, '一刀就够。', [
 let sway = null;
 add('lanshuai', '蓝甩', '甩鱼娘', '法', '056', 3, '接不住？那就挨着！', [
   {id: 'wasps', n: '忍蜂', tag: '触发', d: '当你使用锦囊牌后，你可以摸一张牌，然后将一张牌置于你的角色牌上，称为“蜂”。\n你可以于以下时机移去X张“蜂”：\n①摸牌阶段开始时，本回合你计算与其他角色的距离−X。若所有其他角色均在你的攻击范围内，你摸X张牌；\n②当你成为其他角色使用的【突袭】或有距离限制的锦囊牌的目标时，若其计算与你的距离+X后不能指定你为此牌的目标，则取消之并摸X张牌。',
-    badge: p => p.v.bees?.length ? ['蜂', p.v.bees.length] : null, stash: p => ['蜂', p.v.bees, true], near: (G, p) => p.t.bees || 0, far: (G, p, from) => sway && sway[0] === p && sway[1] === from ? sway[2] : 0,
+    badge: p => p.v.bees?.length ? ['蜂', p.v.bees.length] : null, say: p => `${p.v.bees.length} 张“蜂”：「忍蜂」可以移去几张，摸牌阶段用来拉近距离，成为目标时用来拉远距离`, stash: p => ['蜂', p.v.bees, true], near: (G, p) => p.t.bees || 0, far: (G, p, from) => sway && sway[0] === p && sway[1] === from ? sway[2] : 0,
     async used(G, p, c, k) { if (!/[td]/.test(KINDS[k].type) || !await G.yes(p, '「忍蜂」：摸一张牌，再把一张牌放在角色牌上作为“蜂”？', () => true)) return; await G.skill(p, '忍蜂', '摸一张牌，放一张“蜂”'); await G.draw(p, 1); if (!p.alive || G.over) return;
       const [x] = await G.chooseCards(p, {title: '「忍蜂」：把哪张牌放在角色牌上作为“蜂”？手牌、装备都可以', list: G.cards(p), min: 1, ai: () => { const l = G.cheap(p, p.hand); return [l.find(c => c.k !== 'poison') || l[0] || G.eqs(p)[0]]; }}); if (!x) return; await G.take(p, x); if (!p.alive) { G.disc.push(x); return; } (p.v.bees ||= []).push(x); G.log(`${G.nm(p)}把${G.cn(x)}作为“蜂”（共 ${p.v.bees.length} 张）`); await G.ev('mark', {p}); },
     async shed(G, p, cs) { for (const c of cs) { p.v.bees.splice(p.v.bees.indexOf(c), 1); G.disc.push(c); } },
@@ -632,7 +632,7 @@ function shine(G, p) {
 }
 add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行？', [
   {id: 'myriad', n: '万象', tag: '限定技', once: 'myriad', d: '限定技，其他角色的回合开始时，你可以复原你的角色牌，然后将势力变更为任意一个其他势力。',
-    badge: p => ['势力', CD.facOf(p)], turned(G, p) { p.r.hush = 0; },
+    badge: p => ['势力', CD.facOf(p)], say: p => `现在是${CD.facOf(p)}势力，只有${CD.facOf(p)}势力技生效`, turned(G, p) { p.r.hush = 0; },
     async seeStart(G, p, q) {
       if (q === p || p.v.myriad || p.r.hush) return; const now = CD.facOf(p), v = await G.choose(p, `「万象」：复原角色牌并变更势力？你现在是${now}势力。（${q.n}的回合开始）`, [...FIVE.filter(f => f !== now).map(f => [f, '变成' + f]), ['no', '本轮不再问']], () => {
         if (!settle(G, p)) return p.stun ? now === '法' ? '战' : '法' : null; if (now === '辅') return p.stun ? '战' : null; return p.stun || p.hp <= 1 || now === '射' && !gears(p).length ? '辅' : null; }, true);
@@ -730,7 +730,7 @@ const cost = (G, p) => { const w = c => c.k === 'poison' ? p.hp > 1 ? 1 : 99 : G
 const wounded = (G, p, l) => { const o = l.filter(t => t === p || G.att(p, t) <= -.8).sort((a, b) => a.hp - b.hp); return o.includes(p) && p.hp <= 2 ? p : o[0]; };
 add('gugu', '古菇', '尝菌人', '法', '042', 3, '这朵能吃。大概。', [
   {id: 'diagnose', n: '诊断', tag: '升级技', d: '升级技，出牌阶段限一次，你可以弃置一张♥牌和一张♠牌（2级改为弃置一张红色牌，3级改为弃置一张牌，4级改为摸一张牌），然后选择一项：\n①视为对一名角色使用一张【敷药】；\n②令一名其他角色获得弃牌堆中的一张【毒菇】。\n当一名角色因【毒菇】失去体力或因你使用的【敷药】弃置【毒菇】后，此技能升一级（至多4级）。',
-    badge: p => ['诊断', grade(p) + '级'], async seeBane(G, p) { await this.up(G, p); }, async salved(G, p) { await this.up(G, p); },
+    badge: p => ['诊断', grade(p) + '级'], say: p => `「诊断」现在是 ${grade(p)} 级，最高 4 级`, async seeBane(G, p) { await this.up(G, p); }, async salved(G, p) { await this.up(G, p); },
     async up(G, p) { if (grade(p) >= 4) return; p.v.grade = grade(p) + 1; G.log(`${G.nm(p)}的「诊断」升到 ${p.v.grade} 级`); await G.note(p, '诊断', `升到 ${p.v.grade} 级`); },
     act: {why: (G, p) => p.t.diagnose ? USED : ['', '要有一张♥牌和一张♠牌', '没有红色牌', '没有牌可弃'][grade(p)], can: (G, p) => !p.t.diagnose && (grade(p) === 4 || fee(G, p).length > 0),
       async run(G, p) {
@@ -759,7 +759,7 @@ add('houyuan', '候远', '测距人', '射', '058', 3, '三千一百步。别动
     /* 电脑：只有一下就能打倒人时才用突袭，否则留着等翻面 */
     holdHit: (G, p) => !p.t.shot && !G.foes(p, near(G, p)).some(t => t.hp + t.shield <= 1)},
   {id: 'gust', n: '狂风', tag: '触发', d: '其他角色的出牌阶段开始时，你可以将一张手牌扣置于角色牌上，称为“弹”。当其于此阶段使用第一张非转化的牌时，你展示“弹”并将其置入弃牌堆，依次执行以下符合条件的效果：\n①若“弹”与此牌花色相同，你对其造成1点伤害并摸一张牌；\n②若“弹”与此牌点数之差的绝对值不大于2，你复原角色牌并摸两张牌。\n此阶段结束时，你将剩余的“弹”置入弃牌堆。',
-    badge: p => p.v.shell ? ['弹', 1] : null, stash: p => ['弹', p.v.shell ? [p.v.shell] : []],
+    badge: p => p.v.shell ? ['弹', 1] : null, say: p => '「狂风」扣着的“弹”：当前回合的角色这个阶段使用第一张非转化的牌时展示，花色相同或点数接近就生效', stash: p => ['弹', p.v.shell ? [p.v.shell] : []],
     async seePlay(G, p, q) {
       if (q === p || !q.alive || p.v.shell || !p.hand.length) return; const a = G.att(p, q), mid = c => Math.min(13, c.h + 2) - Math.max(1, c.h - 2); // 有几种点数在 2 以内
       const [c] = await G.chooseCards(p, {title: `「狂风」：${q.n}的出牌阶段，扣置一张手牌作为“弹”？${p.stun ? '点数相差 2 以内就能翻回正面。' : ''}`, list: p.hand, min: 1, max: 1, opt: true, ai: () => {
@@ -775,7 +775,7 @@ add('houyuan', '候远', '测距人', '射', '058', 3, '三千一百步。别动
 ]);
 
 /* “灵”：扣在别人身上的牌，p.m.spirit */
-mark('spirit', {tag: v => '灵 ' + v.length, say: v => `有 ${v.length} 张“灵”，受到伤害时可以弃掉来减伤`});
+mark('spirit', {tag: v => '灵 ' + v.length, say: v => `「独立」扣着的 ${v.length} 张“灵”：受到伤害时可以弃掉来减伤`});
 const spirits = G => G.ps.filter(q => q.alive && q.m.spirit?.length);
 const wipe = async G => { for (const q of spirits(G)) { G.log(`${G.nm(q)}的 ${q.m.spirit.length} 张“灵”进入弃牌堆：${q.m.spirit.map(c => G.cn(c)).join('、')}`); G.disc.push(...q.m.spirit); q.m.spirit = null; await G.ev('mark', {p: q}); } };
 add('sufu', '苏扶', '搭肩人', '辅', '041', 2, '走吧，我搭着你呢。', [
@@ -787,7 +787,7 @@ add('sufu', '苏扶', '搭肩人', '辅', '041', 2, '走吧，我搭着你呢。
     act: {why: (G, p) => p.v.fawn ? '弃牌堆里没有装备牌' : '现在是阳：成为普通锦囊牌的目标时才能发动', can: (G, p) => !!p.v.fawn && G.disc.some(c => KINDS[c.k].type === 'e'),
       async run(G, p) { const [c] = await G.chooseCards(p, {title: '「鹿灵」：从弃牌堆获得一张装备牌', list: G.disc.filter(c => KINDS[c.k].type === 'e'), min: 1, max: 1, ai: () => { const v = c => CD.EQV[c.k] - (p.eq[KINDS[c.k].slot] ? 1.5 : 0) + (KINDS[c.k].slot === 'a' ? .8 : 0); return [G.disc.filter(c => KINDS[c.k].type === 'e').sort((a, b) => v(b) - v(a))[0]]; }}); const i = G.disc.indexOf(c); if (i < 0) return;
         G.disc.splice(i, 1); p.v.fawn = 0; G.give(p, c); await G.skill(p, '鹿灵', `从弃牌堆获得${G.cn(c)}，转为阳`); await G.ev('draw', {p, n: 1}); },
-      ai: () => ({score: 91})}, badge: p => ['鹿灵', p.v.fawn ? '阴' : '阳']},
+      ai: () => ({score: 91})}, badge: p => ['鹿灵', p.v.fawn ? '阴' : '阳'], say: p => p.v.fawn ? '「鹿灵」现在是阴：出牌阶段可以从弃牌堆拿一张装备牌' : '「鹿灵」现在是阳：成为普通锦囊牌的目标时，可以取消并摸一张牌'},
   {id: 'ward', n: '独立', tag: '触发', d: '出牌阶段结束时，你可以将一至两张牌扣置于一名其他角色的角色牌上，称为“灵”。场上有“灵”时，你不能成为【突袭】的目标。当角色牌上有“灵”的角色受到伤害时，其可以将任意张“灵”置入弃牌堆，令此伤害减少等量的值。你的回合开始时，将所有“灵”置入弃牌堆。',
     async playEnd(G, p) { const l = G.others(p), all = G.cards(p); if (!l.length || !all.length) return;
       const over = p.hand.length - G.handLimit(p), cs = await G.chooseCards(p, {title: '「独立」：选一至两张牌，扣置到一名其他角色的角色牌上', list: all, min: 1, max: 2, opt: true, ai: () => { const x = G.cheap(p, p.hand.length ? p.hand : all); return x.slice(0, over > 1 ? 2 : 1); }}); if (!cs.length) return;
@@ -817,7 +817,7 @@ add('fuzai', '傅再', '年年赶考的人', '刺', '060', 2, '没完呢，我�
       ai(G, p) { const lv = p.v.lance === 2, hits = p.hand.filter(c => c.k === 'hit'), spare = hits.length > 1 || (p.t.hits || 0) >= G.hitLimit(p), keep = c => c.k === 'poison' || c.k === 'soup' && p.hp <= 2 || c.k === 'dodge' && p.hp <= 1 && p.hand.length > 2, l = G.cheap(p, p.hand.filter(c => pikes(G, p).includes(c) && !keep(c)));
         const c = (spare && hits.find(c => prey(G, p, near(G, p), c).length)) || l.find(c => (c.k !== 'hit' || spare) && G.val(p, c) < 7 && prey(G, p, near(G, p), c).length), t = c && prey(G, p, near(G, p), c)[0]; if (!t) return null;
         const again = p.hand.some(x => x !== c && (lv ? KINDS[x.k].type !== 'b' : KINDS[x.k].type === 't') && G.usable(p, x)); return {score: again ? 96 : 56, cards: lv && G.eqs(p).length ? [] : [c], targets: [t]}; }},
-    used(G, p, c, k) { const y = KINDS[k].type; if (p.t.lance && (p.v.lance === 2 ? y !== 'b' : y === 't')) { p.t.lance = 0; return G.note(p, '贯穿', '次数重置'); } }, badge: p => ['贯穿', (p.v.lance || 1) + ' 级']},
+    used(G, p, c, k) { const y = KINDS[k].type; if (p.t.lance && (p.v.lance === 2 ? y !== 'b' : y === 't')) { p.t.lance = 0; return G.note(p, '贯穿', '次数重置'); } }, badge: p => ['贯穿', (p.v.lance || 1) + ' 级'], say: p => `「贯穿」现在是 ${p.v.lance || 1} 级，最高 2 级`},
   {id: 'godhood', quest: 'zeal', n: '真神', tag: '使命技', d: '使命技，当你使用的【突袭】造成伤害后，你可以摸一张牌。\n成功：你的回合结束时，若你本回合使用过至少三张【突袭】，且其中至少两张对同一名角色造成过伤害，你将体力回复至体力上限，令〖贯穿〗升一级。\n失败：当你进入濒死状态时，你回复1点体力。当你脱离此次濒死状态后，你将角色牌翻至背面并获得〖敬畏〗。',
     onHitUse(G, p) { p.t.shots = (p.t.shots || 0) + 1; return 0; },
     async onHit(G, p, t) { const m = p.t.wounds ||= {}; m[t.i] = (m[t.i] || 0) + 1; if (p.v.zeal || !await G.yes(p, '「真神」：【突袭】造成了伤害，摸一张牌？', () => true)) return; await G.skill(p, '真神', '摸一张牌'); await G.draw(p, 1); },
@@ -828,11 +828,11 @@ add('fuzai', '傅再', '年年赶考的人', '刺', '060', 2, '没完呢，我�
     shut: (G, p) => !!p.v.awe, gag: (G, p) => !!p.v.awe,
     async prevent(G, p, n) { if (!p.v.awe) return; await G.note(p, '敬畏', '防止伤害'); G.log(`${G.nm(p)}的「敬畏」防止了 ${n} 点伤害`); return true; },
     async seeStart(G, p, q) { if (!p.v.awe || q === p || !q.hand.length) return; const c = q.hand[G.R() * q.hand.length | 0]; await G.skill(p, '敬畏', `观看${q.n}的一张手牌`, [q]); await G.ask(p, {t: 'option', title: `「敬畏」：${q.n}的手牌里有${G.cn(c)}`, opts: [[1, '知道了']], opt: false, ai: () => 1, none: 1}); },
-    async prep(G, p) { if (!p.v.awe) return; p.v.awe = 0; await G.skill(p, '敬畏', '失去此技能，体力回满，摸三张牌'); await G.heal(p, p.max - p.hp); await G.draw(p, 3); }, badge: p => p.v.awe ? ['敬畏', '免伤'] : null}
+    async prep(G, p) { if (!p.v.awe) return; p.v.awe = 0; await G.skill(p, '敬畏', '失去此技能，体力回满，摸三张牌'); await G.heal(p, p.max - p.hp); await G.draw(p, 3); }, badge: p => p.v.awe ? ['敬畏', '免伤'] : null, say: p => '「敬畏」：不能用牌，不会成为别人用牌的目标，防止受到的所有伤害，到自己的准备阶段为止'}
 ], {max: 4, sex: 'f'});
 
 /* “伞”：在自己身上是 p.v.brolly，移到别人身上是 t.m.brolly = {c, p} */
-mark('brolly', {tag: () => '伞', say: () => '有“伞”，回合结束后被收走'});
+mark('brolly', {tag: () => '伞', say: () => '「晚云」移来的“伞”，扣着：回合结束后被「霜叶」收走'});
 const brolly = G => G.ps.some(q => q.v.brolly || q.m.brolly);
 add('yinxuan', '尹旋', '抛帽卖艺人', '射', '012', 3, '帽子先去，我随后到。', [
   {id: 'parasol', n: '离伞', tag: '主动', d: '出牌阶段限一次，若场上没有“伞”，你可以将一张手牌扣置于你的角色牌上，称为“伞”（仅你可观看）。若你的角色牌上有“伞”，你计算与其他角色的距离-1，其他角色计算与你的距离+1。',
@@ -840,7 +840,7 @@ add('yinxuan', '尹旋', '抛帽卖艺人', '射', '012', 3, '帽子先去，我
       async run(G, p, cs) { p.t.parasol = 1; await G.take(p, cs[0], true); p.v.brolly = cs[0]; await G.skill(p, '离伞', '扣下一张手牌作“伞”'); await G.ev('mark', {p}); },
       /* ♣最适合当“伞”，「晚云」能拿它代替判定牌 */
       ai(G, p) { const v = c => c.k === 'poison' ? 0 : G.val(p, c) - (c.s === 3 ? 1.5 : 0), c = p.hand.slice().sort((a, b) => v(a) - v(b))[0]; return c && v(c) < 6 && {score: 62, cards: [c]}; }},
-    near: (G, p) => p.v.brolly ? 1 : 0, far: (G, p) => p.v.brolly ? 1 : 0, badge: p => p.v.brolly ? ['伞', '距离±1'] : null, stash: p => ['伞', p.v.brolly ? [p.v.brolly] : [], false],
+    near: (G, p) => p.v.brolly ? 1 : 0, far: (G, p) => p.v.brolly ? 1 : 0, badge: p => p.v.brolly ? ['伞', '距离±1'] : null, say: p => '一张扣着的“伞”：自己计算与别人的距离 -1，别人计算与自己的距离 +1', stash: p => ['伞', p.v.brolly ? [p.v.brolly] : [], false],
     async gone(G) { for (const q of G.ps) if (q.m.brolly) { G.disc.push(q.m.brolly.c); q.m.brolly = null; await G.ev('mark', {p: q}); } }},
   {id: 'dusk', n: '晚云', tag: '触发', d: '当你攻击范围内的一名其他角色成为【突袭】或锦囊牌的目标时，你可以将你角色牌上的“伞”移至其角色牌上，然后进行判定，若结果为♣，取消之。此判定牌生效前，你可以用“伞”代替之。',
     async seeAim(G, p, t, src, what) { const K = KINDS[what], c = p.v.brolly; if (!c || t === p || !K || !(what === 'hit' || /[td]/.test(K.type)) || !G.inR(p, t)) return;
