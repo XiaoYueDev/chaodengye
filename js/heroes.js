@@ -849,8 +849,8 @@ add('ouhe', '欧嗬', '号子头', '辅', '028', 4, '嘿哟！跟我一道，嘿
 
 /* 电脑拿哪张去弃：手牌超过上限时放宽一点，留住暖汤和闪身 */
 const dregs = (G, p) => G.cheap(p, p.hand.filter(c => c.k !== 'poison' && !p.t.dug?.includes(c.s))).filter(c => G.val(p, c) < (p.hand.length > G.handLimit(p) ? 6.8 : 3.4))[0];
-/* 「湮灭」亮出的牌能不能对 t 使用。空闲时才算次数，所以不看本回合用过几张突袭；距离照算 */
-const dredged = (G, p, c, t) => { const k = c.k, K = KINDS[k]; if (/^(poison|dodge|clear)$/.test(k) || G.gag(p) || !p.alive) return false; if (K.type === 'e') return t === p && !p.ban[K.slot]; if (k === 'soup') return t === p && p.hp < p.max; if (k === 'edge') return t === p && !p.t.edge; return G.spec(p, c, k).list.includes(t); };
+/* 「湮灭」亮出的牌能不能对 t 使用。突袭照常占用次数，次数用完就不能用；距离照算 */
+const dredged = (G, p, c, t) => { const k = c.k, K = KINDS[k]; if (/^(poison|dodge|clear)$/.test(k) || G.gag(p) || !p.alive) return false; if (K.type === 'e') return t === p && !p.ban[K.slot]; if (k === 'soup') return t === p && p.hp < p.max; if (k === 'edge') return t === p && !p.t.edge; if (k === 'hit' && (p.t.hits || 0) >= G.hitLimit(p)) return false; return G.spec(p, c, k).list.includes(t); };
 add('dinggou', '丁钩', '水巷钩手', '辅', '059', 4, '别动，钩住了。', [
   {id: 'dredge', n: '湮灭', tag: '主动', d: '出牌阶段，你可以弃置一张花色与本阶段以此法弃置的牌均不同的牌，然后选择一项：\n①选择一名角色，亮出牌堆底的一张牌，若你可以对其使用此牌，则你对其使用之，否则将此牌置入弃牌堆。\n②选择一名其他角色为目标并进行判定，若结果为♣，你视为对目标角色使用一张无距离限制的【突袭】，此【突袭】不计入使用次数；若结果为♠，你可以指定除你和目标角色外的一名角色，其可以对目标角色使用一张无距离限制的【突袭】。若判定牌与以此法弃置的牌花色相同，你获得之。',
     act: {why: (G, p) => G.cards(p).length ? '剩下的牌，花色本阶段都弃过了' : '没有牌可以弃', can: (G, p) => G.cards(p).some(c => !p.t.dug?.includes(c.s)),
@@ -858,7 +858,7 @@ add('dinggou', '丁钩', '水巷钩手', '辅', '059', 4, '别动，钩住了。
         (p.t.dug ||= []).push(c.s); await G.skill(p, '湮灭', `弃置${G.cn(c)}`); await G.discard(p, [c]); if (!p.alive || G.over) return;
         const f = () => prey(G, p, near(G, p))[0], k = G.others(p).length ? await G.choose(p, '「湮灭」：选择一项', [[1, '选一人，亮出牌堆底的牌，能用就对其使用'], [2, '选另一人判定：♣视为【突袭】，♠别人可出【突袭】']], () => f() || !G.foes(p, any(G, p)).length ? 1 : 2) : 1;
         if (k === 1) { const l = G.alive().filter(t => t === p || G.can(p, t)), t = await G.chooseTarget(p, '「湮灭」：选择一名角色，亮出牌堆底的牌', l, () => f() || p); if (await G.spared(t, p, '湮灭') || !G.need(1)) return;
-          const x = G.low(), ok = dredged(G, p, x, t); await G.skill(p, '湮灭', `亮出牌堆底的${G.cn(x)}，${ok ? `对${t === p ? '自己' : t.n}使用` : '不能使用，进入弃牌堆'}`, t === p ? [] : [t]); await G.ev('show', {p, c: x}); if (ok) await G.use(p, x, [t], {free: true}); else G.disc.push(x); return; }
+          const x = G.low(), ok = dredged(G, p, x, t); await G.skill(p, '湮灭', `亮出牌堆底的${G.cn(x)}，${ok ? `对${t === p ? '自己' : t.n}使用` : '不能使用，进入弃牌堆'}`, t === p ? [] : [t]); await G.ev('show', {p, c: x}); if (ok) await G.use(p, x, [t], {free: x.k !== 'hit'}); else G.disc.push(x); return; }
         const l = any(G, p), t = await G.chooseTarget(p, '「湮灭」：选择一名其他角色为目标，进行判定', l, l => G.foes(p, l.filter(t => G.soft(p, t)))[0] || G.foes(p, l)[0] || l[0]); if (!t || await G.spared(t, p, '湮灭')) return; await G.skill(p, '湮灭', `以${t.n}为目标判定`, [t]);
         const r = await G.flip(p, '湮灭'); if (G.over) return; const i = r.s === c.s ? G.disc.indexOf(r) : -1; if (i >= 0) { G.disc.splice(i, 1); p.v.haul = r; } // 先拿在一边，免得中途洗回牌堆
         if (r.s === 3 && t.alive) { G.log(`${G.nm(p)}视为对${G.nm(t)}使用【突袭】`); await G.attack(p, [t], {far: true}); }
