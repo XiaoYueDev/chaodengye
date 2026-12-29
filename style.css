@@ -1,5 +1,5 @@
 @font-face{font-family:Deng;src:url(font/deng.woff2?v=b80eea86) format("woff2");font-display:swap}
-@font-face{font-family:Shi;src:url(font/shi.woff2?v=a39438e5) format("woff2");font-display:swap}
+@font-face{font-family:Shi;src:url(font/shi.woff2?v=eb7b8302) format("woff2");font-display:swap}
 @font-face{font-family:Bi;src:url(font/bi.woff2?v=60efbb8f) format("woff2");font-display:swap}
 @font-face{font-family:Hua;src:url(font/deng.woff2?v=b80eea86) format("woff2");font-display:swap;unicode-range:U+2660-2667}
 :root{color-scheme:dark;--ink:#14262b;--paper:#f3e6cc;--red:#d64f2c;--gold:#e6b653;--sea:#1d4650;--deep:#10272d;--line:#3a636b;--txt:#f1ead9;--dim:#b4c4c0;--d:0;--board:#0b1d22;--harm:#ff6a42;--help:#86dca4;--soft:#e3d2ae;
