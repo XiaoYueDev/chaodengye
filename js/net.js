@@ -21,7 +21,7 @@ const bag = (b, own) => { const o = {}; for (const k in b) { const v = pack(b[k]
 /* 座位 i 的玩家现在能看到的全部内容 */
 function view(G, i) {
   const all = !!G.over;
-  return {g: {round: G.round, turnNo: G.turnNo, ph: G.ph || '', cur: G.cur ? G.cur.i : null, deck: G.deck.length, over: G.over},
+  return {g: {round: G.round, turnNo: G.turnNo, ph: G.ph || '', cur: G.cur ? G.cur.i : null, deck: G.deck.length, gear: G.disc.filter(c => CD.KINDS[c.k].type === 'e').length, over: G.over},
     ps: G.ps.map(p => { const own = p.i === i, dark = !!p.veil && !own && !all; // 隐匿的角色：别人只知道是蒙面人，真身和体力都不发
       return {role: own || p.shown || all ? p.role : null, shown: p.shown, h: p.h.id, veil: !p.veil ? null : dark ? 'veil' : p.veil.id, hp: dark ? 1 : p.hp, max: dark ? 1 : p.max, shield: p.shield, hand: own ? p.hand.map(c => c.id) : p.hand.length,
         eq: Object.fromEntries(Object.entries(p.eq).map(([k, c]) => [k, c && c.id])), ban: p.ban, judge: p.judge.map(j => ({c: j.c.id, k: j.k})), link: p.link, alive: p.alive, stun: p.stun, via: p.via ? p.via.i : null,
@@ -51,7 +51,7 @@ function board(heroes) {
   return G;
 }
 function patch(G, d) {
-  if (d.g) { const {cur, deck, ...g} = d.g; Object.assign(G, g); G.cur = cur === null ? null : G.ps[cur]; G.deck = {length: deck}; }
+  if (d.g) { const {cur, deck, gear, ...g} = d.g; Object.assign(G, g); G.cur = cur === null ? null : G.ps[cur]; G.deck = {length: deck}; G.disc = Array(gear || 0).fill(CARD.find(c => c.k === 'robe')); /* 弃牌堆只报有几张装备牌，「鹿灵」要靠它判断能不能点 */ }
   for (const i in d.ps || {}) { const {hand, eq, judge, sk, v, r, t, m, h, veil, via, ...x} = d.ps[i], p = Object.assign(G.ps[i], x); p.h = hero(h); p.n = p.h.n; p.sex = p.h.sex; p.veil = veil && hero(veil); p.via = via === null ? null : G.ps[via];
     p.hand = Array.isArray(hand) ? hand.map(card) : Array.from({length: hand}, () => card(-1)); for (const k in eq) p.eq[k] = eq[k] === null ? null : card(eq[k]);
     p.judge = judge.map(j => ({c: card(j.c), k: j.k})); p.sk = sk.map(skill); for (const [k, b] of Object.entries({v, r, t, m})) p[k] = unpack(b, G); }

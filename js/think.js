@@ -70,8 +70,8 @@ async function act(S, p, a) {
 async function trial(G, p, a, seed, turns) {
   const [S, to] = copy(G, seed), me = S.ps[p.i]; hide(S, me);
   if (await act(S, me, a.end ? a : {...a, card: a.card && to(a.card), cards: a.cards?.map(to), targets: a.targets?.map(to)})) for (let i = 0; i < 40 && me.alive && !S.over; i++) if (!await act(S, me, S.aiPlay(me))) break;
-  await S.playDone(me); await S.after(me); const k = S.ps.findIndex(q => q.role === 'keeper');
-  for (let i = me.i, n = 0; n < turns && !S.over;) { i = (i + 1) % S.ps.length; if (i === k) { S.round++; for (const q of S.ps) q.r = {}; await S.all('roundStart'); } if (S.ps[i].alive) { await S.turn(S.ps[i]); n++; } }
+  const seat = me.t.extra && me.t.seat; await S.playDone(me); if (seat) me.t = {}; else { await S.after(me); if (!S.over) await S.all('seeOut', me); } const k = S.ps.findIndex(q => q.role === 'keeper');
+  for (let i = seat ? seat.i : me.i, n = 0; n < turns && !S.over;) { i = (i + 1) % S.ps.length; if (i === k) { S.round++; for (const q of S.ps) q.r = {}; await S.all('roundStart'); } if (S.ps[i].alive) { await S.go(S.ps[i]); n++; } }
   return worth(S, team(p.role));
 }
 
