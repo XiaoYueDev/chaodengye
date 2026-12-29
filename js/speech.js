@@ -11,6 +11,7 @@ const PICK = {
   无悔: x => /失败/.test(x) ? 2 : 1, 潜游: x => /移去/.test(x) ? 2 : 1, 藏形: x => /“火”/.test(x) ? 1 : /“水”/.test(x) ? 2 : 3, 死吻: x => /伤害/.test(x) ? 1 : 2, 梦蝶: x => /护盾/.test(x) ? 2 : 1, 归尘: x => /获得|移出/.test(x) ? 2 : /落尽/.test(x) ? 3 : 1,
   秘影: x => /收回/.test(x) ? 2 : 1, 火炮: x => /亮出/.test(x) ? 2 : 1, 火力: x => /背水/.test(x) ? 3 : /弃掉/.test(x) ? 2 : 1,
   空中: x => /换掉/.test(x) ? 2 : 1, 诊断: x => /视为/.test(x) ? 2 : /交给/.test(x) ? 3 : 1, 狂风: x => /花色/.test(x) ? 2 : /点数/.test(x) ? 3 : 1,
+  鹿灵: x => /获得/.test(x) ? 2 : 1, 独立: x => /伤害/.test(x) ? 2 : 1, 真神: x => /成功/.test(x) ? 2 : /失败/.test(x) ? 3 : /翻至/.test(x) ? 4 : 1, 咆哮: x => /减伤/.test(x) ? 2 : 1, 湮灭: x => /亮出/.test(x) ? 2 : /判定/.test(x) ? 3 : 1,
   二天: x => /下一张/.test(x) ? 2 : 1, 忍蜂: x => /不再是目标/.test(x) ? 3 : /移去/.test(x) ? 2 : 1, 扶桑: x => /交给/.test(x) ? 2 : /获得/.test(x) ? 3 : 1};
 const SUB = {'月光·弦月': 1, '月光·赤月': 2};
 let owner = null;
@@ -33,7 +34,7 @@ function score(e, me) {
         const nat = e.c && e.c.nat; return [2, [nat === 'F' ? c('hit-fire') : nat === 'T' ? c('hit-thunder') : next(S, 'hit').replace(/hit-(fire|thunder)$/, 'hit-1')]]; }
       if (!e.resp && k !== 'clear' && quiet(p, '惊鸿')) return [3, [skillLine('惊鸿')]]; return [2, [c(k)]]; }
     case 'equip': return [2, [c(e.c.k)]];
-    case 'skill': return [3, [skillLine(e.n, e.txt, p)]];
+    case 'skill': return [e.n === '制裁' ? 4 : 3, [skillLine(e.n, e.txt, p)]];
     case 'note': return e.n === '二天' && /下一张/.test(e.txt) && quiet(p, '二天') ? [3, [skillLine('二天', e.txt)]] : null;
     case 'debut': return [3, [`${p.h.id}/enter`]];
     case 'gift': return [2, [c('gift')]];
