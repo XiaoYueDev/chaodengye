@@ -17,7 +17,7 @@ function pack(x, open = true) {
   if (Array.isArray(x)) return x.map(y => pack(y, open) ?? null);
   if (typeof x === 'object') { const o = {}; for (const k in x) { const v = pack(x[k], open); if (v !== undefined) o[k] = v; } return o; }
 }
-const bag = (b, own) => { const o = {}; for (const k in b) { const v = pack(b[k], own || OPEN.has(k)); if (v !== undefined) o[k] = v; } return o; };
+const bag = (b, own) => { const o = {}; for (const k in b) { if (k === 'known') continue; /* 「射击」放回牌堆顶的牌，只给电脑用，不发出去 */ const v = pack(b[k], own || OPEN.has(k)); if (v !== undefined) o[k] = v; } return o; };
 /* 座位 i 的玩家现在能看到的全部内容 */
 function view(G, i) {
   const all = !!G.over;
@@ -25,7 +25,7 @@ function view(G, i) {
     ps: G.ps.map(p => { const own = p.i === i, dark = !!p.veil && !own && !all; // 隐匿的角色：别人只知道是蒙面人，真身和体力都不发
       return {role: own || p.shown || all ? p.role : null, shown: p.shown, h: p.h.id, veil: !p.veil ? null : dark ? 'veil' : p.veil.id, hp: dark ? 1 : p.hp, max: dark ? 1 : p.max, shield: p.shield, hand: own ? p.hand.map(c => c.id) : p.hand.length,
         eq: Object.fromEntries(Object.entries(p.eq).map(([k, c]) => [k, c && c.id])), ban: p.ban, judge: p.judge.map(j => ({c: j.c.id, k: j.k})), link: p.link, alive: p.alive, stun: p.stun, via: p.via ? p.via.i : null,
-        sk: p.sk.map(s => SKILL[s.id] && SKILL[s.id].d !== s.d ? [s.id, s.d] : s.id), v: bag(p.v, own), r: bag(p.r, own), t: bag(p.t, own), m: bag(p.m, false), dealt: p.dealt, kills: p.kills}; })};
+        sk: p.sk.map(s => SKILL[s.id] && SKILL[s.id].d !== s.d ? [s.id, s.d] : s.id), v: bag(p.v, own), r: bag(p.r, own), t: bag(p.t, own), m: own && p.m.tideBy === p && p.m.tideCards ? {...bag(p.m, false), tideCards: pack(p.m.tideCards)} : bag(p.m, false), /* 白渡扣在自己身上的“潮”，自己看得到 */ dealt: p.dealt, kills: p.kills}; })};
 }
 /* 只发变了的部分。last 是上次发给这个人的内容，用完会更新 */
 function diff(last, now) {
@@ -59,7 +59,7 @@ function patch(G, d) {
 
 /* ---------- 询问和回答 ---------- */
 /* 询问发给被问的人：选项是他本来就该看到的 */
-const packAsk = r => ({t: r.t, title: r.title, d: r.d, tag: r.tag, min: r.min, max: r.max, opt: !!r.opt, opts: r.opts, list: r.list && pack(r.list), to: r.to && pack(r.to), say: r.say, eq: r.eq && pack(r.eq), hand: r.hand, order: r.order, kin: r.kin, by: r.by, n: r.n, kinds: r.kinds, sole: r.sole, who: r.who && pack(r.who)});
+const packAsk = r => ({t: r.t, title: r.title, d: r.d, tag: r.tag, min: r.min, max: r.max, opt: !!r.opt, opts: r.opts, list: r.list && pack(r.list), show: r.show && pack(r.show), to: r.to && pack(r.to), say: r.say, eq: r.eq && pack(r.eq), hand: r.hand, order: r.order, kin: r.kin, by: r.by, n: r.n, kinds: r.kinds, sole: r.sole, who: r.who && pack(r.who)});
 const packAnswer = (r, a) => a === null || a === undefined ? null : r.t === 'cards' ? a.map(c => c.id) : r.t === 'targets' ? a.map(p => p.i) : r.t === 'give' ? {cards: a.cards.map(c => c.id), targets: a.targets.map(p => p.i)} : r.t === 'pick' ? (r.n ? a.map(c => c === 'hand' ? c : c.id) : a === 'hand' ? a : a.id) : r.t === 'play' && !a.end ? {card: a.card && a.card.id, skill: a.skill, cards: (a.cards || []).map(c => c.id), targets: (a.targets || []).map(p => p.i)} : a;
 /* 服务器核对回答，不合规则就返回 undefined。a 是对方发来的，什么都可能有 */
 function readAnswer(G, p, r, a) {
