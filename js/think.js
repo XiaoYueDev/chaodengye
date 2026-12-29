@@ -27,7 +27,7 @@ function hide(S, me) {
   for (const p of S.ps) { if (p !== me) p.hand.forEach((_, i) => add(p.hand, i));
     for (const b of [p.v, p.m]) for (const k in b) { const v = b[k]; if (OPEN.has(k) || (b === p.v && p === me)) continue;
       if (isCard(v)) add(b, k); else if (Array.isArray(v)) v.forEach((x, i) => { if (isCard(x)) add(v, i); else if (isCard(x?.c)) add(x, 'c'); }); else if (isCard(v?.c) && v.p !== me) add(v, 'c'); } }
-  S.deck.forEach((_, i) => add(S.deck, i)); const cs = S.shuffle(at.map(([o, k]) => o[k]).sort((a, b) => a.id - b.id)); at.forEach(([o, k], i) => { o[k] = cs[i]; });
+  S.deck.forEach((c, i) => { if (!me.t.known?.includes(c)) add(S.deck, i); }); /* 「射击」自己放回去的牌知道是什么 */ const cs = S.shuffle(at.map(([o, k]) => o[k]).sort((a, b) => a.id - b.id)); at.forEach(([o, k], i) => { o[k] = cs[i]; });
   /* 身份按公开行为留下的线索来猜：越像谁，越常被当成谁 */
   const l = S.ps.filter(p => p !== me && p.alive && !p.shown), rs = S.shuffle(l.map(p => p.role).sort()), fit = (p, r) => r === 'snuff' && p.m.safe ? -50 : S.clue[p.i][['snuff', 'guard', 'loner'].indexOf(r)];
   l.forEach((p, i) => { p.role = rs[i]; });

@@ -1,7 +1,7 @@
-@font-face{font-family:Deng;src:url(font/deng.woff2?v=b80eea86) format("woff2");font-display:swap}
-@font-face{font-family:Shi;src:url(font/shi.woff2?v=eb7b8302) format("woff2");font-display:swap}
-@font-face{font-family:Bi;src:url(font/bi.woff2?v=60efbb8f) format("woff2");font-display:swap}
-@font-face{font-family:Hua;src:url(font/deng.woff2?v=b80eea86) format("woff2");font-display:swap;unicode-range:U+2660-2667}
+@font-face{font-family:Deng;src:url(font/deng.woff2?v=61496f4f) format("woff2");font-display:swap}
+@font-face{font-family:Shi;src:url(font/shi.woff2?v=fce22fd3) format("woff2");font-display:swap}
+@font-face{font-family:Bi;src:url(font/bi.woff2?v=93606910) format("woff2");font-display:swap}
+@font-face{font-family:Hua;src:url(font/deng.woff2?v=61496f4f) format("woff2");font-display:swap;unicode-range:U+2660-2667}
 :root{color-scheme:dark;--ink:#14262b;--paper:#f3e6cc;--red:#d64f2c;--gold:#e6b653;--sea:#1d4650;--deep:#10272d;--line:#3a636b;--txt:#f1ead9;--dim:#b4c4c0;--d:0;--board:#0b1d22;--harm:#ff6a42;--help:#86dca4;--soft:#e3d2ae;
   --dn:"Deng","Shi","Kaiti SC","STKaiti","KaiTi",serif;--bi:"Bi","Deng","KaiTi",serif;--ui:"Hua","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -182,7 +182,7 @@ h1,h2,h3,p{margin:0}
 .sheet.tray{width:auto;min-width:min(420px,100%)}
 .sheet h2{font:400 32px/1.2 var(--dn);margin-bottom:10px}.sheet h3{font:400 22px var(--dn);margin:16px 0 4px}.sheet .row{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 
-.tray .sofar{margin-right:auto;align-self:center;font-size:15px;color:#5b5a48}.tray .cards{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.tray .card{cursor:pointer;border:1px solid #cdb78b}.tray .card:not(.back){background:var(--paper)}
+.tray .sofar{margin-right:auto;align-self:center;font-size:15px;color:#5b5a48}.tray .cards{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.tray .card{cursor:pointer;border:1px solid #cdb78b}.tray .card:not(.back){background:var(--paper)}.tray .card.no{filter:brightness(.72) saturate(.5);cursor:default}
 /* 弹层里牌的底色只表示它现在在哪：手牌米白、装备区青蓝、判定区灰紫，不表示牌的类别 */
 .zones{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}.zone[data-z]{--zb:#e5d3ab;--zc:#fff9ea;--zl:#b99b5f;padding:6px 10px 10px;border-radius:12px;background:var(--zb)}.zone[data-z=gear]{--zb:#a9c8cf;--zc:#d9edf0;--zl:#4f8591}.zone[data-z=judge]{--zb:#c5bcd2;--zc:#e9e3f1;--zl:#7d6d97}.sheet .zone h3{margin:0 0 6px;font-size:18px;line-height:1.3}.zone h3 small{margin-left:6px;font:14px/1 var(--ui);color:#3f4b4a}.zone[data-z] .card{border-color:var(--zl)}.zone[data-z] .card:not(.back){background:var(--zc)}.tray .card.sel{box-shadow:0 0 0 4px var(--red);translate:0 -4px}.tray .own{display:grid;justify-items:center;gap:6px}.tray .own em{font-style:normal;font-size:15px;line-height:1;color:#5b5a48}
 .klist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}.klist div{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;font-size:14px;line-height:1.5}.klist b{font:400 18px var(--dn)}

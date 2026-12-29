@@ -30,7 +30,7 @@ function score(e, me) {
     case 'use': { const k = e.kind; if (!e.resp) act = {k, p}; if (CD.KINDS[k].type === 'e') return null;
       if (k === 'clear' && e.c && e.c.k !== 'clear' && quiet(p, '当千')) return [3, [skillLine('当千')]];
       if (k === 'blaze' && e.c?.k === 'hit' && quiet(p, '花蝶')) return [3, [skillLine('花蝶')]];
-      if (k === 'hit') { if (e.c && CD.KINDS[e.c.k].type === 'e' && quiet(p, '馀晖')) return [3, [skillLine('馀晖')]]; for (const n of ['辉耀', '驾风']) if (!e.resp && quiet(p, n)) return [3, [skillLine(n)]]; if (!e.resp && !p.eq.w && !p.ban.w && quiet(p, '雌雄')) return [3, [skillLine('雌雄')]];
+      if (k === 'hit') { if (e.c && CD.KINDS[e.c.k].type === 'e' && quiet(p, '余晖')) return [3, [skillLine('余晖')]]; for (const n of ['辉耀', '驾风']) if (!e.resp && quiet(p, n)) return [3, [skillLine(n)]]; if (!e.resp && !p.eq.w && !p.ban.w && quiet(p, '雌雄')) return [3, [skillLine('雌雄')]];
         const nat = e.c && e.c.nat; return [2, [nat === 'F' ? c('hit-fire') : nat === 'T' ? c('hit-thunder') : next(S, 'hit').replace(/hit-(fire|thunder)$/, 'hit-1')]]; }
       if (!e.resp && k !== 'clear' && quiet(p, '惊鸿')) return [3, [skillLine('惊鸿')]]; return [2, [c(k)]]; }
     case 'equip': return [2, [c(e.c.k)]];
