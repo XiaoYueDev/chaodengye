@@ -720,8 +720,8 @@ class Game {
     /* 快撑不住时，闪身更值钱；够不着任何敌人时，突袭先不值钱 */
     if (k === 'dodge' && p.hp + p.shield <= 2) v += 1; if (k === 'hit' && !this.others(p).some(t => this.att(p, t) >= .8 && this.inR(p, t))) v -= 1; return v; }
   cheap(p, l) { return l.slice().sort((a, b) => this.val(p, a) - this.val(p, b)); }
-  /* 有多想打 t：越恨、越脆越高。挑目标时再加 0～0.8 的随机数 */
-  aim(p, t) { return this.att(p, t) * 2 - t.hp - t.shield - t.hand.length * .35 - (t.eq.a ? .5 : 0) + (this.any(p, 'pref', t) || 0) + (p.role === 'snuff' && t.role === 'keeper' ? 1 : 0); }
+  /* 有多想打 t：越恨、越脆越高。挑目标时再加 0～0.8 的随机数。熄灯客打掌灯人另加 3：掌灯人体力多，不加就老去打血少的护灯使 */
+  aim(p, t) { return this.att(p, t) * 2 - t.hp - t.shield - t.hand.length * .35 - (t.eq.a ? .5 : 0) + (this.any(p, 'pref', t) || 0) + (p.role === 'snuff' && t.role === 'keeper' ? 3 : 0); }
   foes(p, l) { return (l || this.others(p)).filter(t => t !== p && this.att(p, t) >= .8).map(t => [this.aim(p, t) + this.R() * .8, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]); }
   pals(p) { return this.others(p).filter(t => this.att(p, t) <= -.8).sort((a, b) => a.hp + a.shield - b.hp - b.shield); }
   /* only 写了牌，就只在这几张里选，不看技能；牌不必在手里 */
