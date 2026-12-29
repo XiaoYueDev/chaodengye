@@ -363,12 +363,17 @@ function cards() {
 }
 /* 别人放在这名角色身上的标记，说法写在 heroes.js 的 mark() 里 */
 const marks = p => Object.entries(CD.MARKS).filter(([k]) => Array.isArray(p.m[k]) ? p.m[k].length : p.m[k]);
+/* 头像角标：短字和整句说明。自己技能的写在 heroes.js 的 badge、say 里，别人放的写在 mark() 里；扣着的牌只说张数 */
+const badges = p => !p.alive ? [] : [...marks(p).filter(([, M]) => M.bad), 0, ...marks(p).filter(([, M]) => !M.bad && M.tag)].flatMap(x => x ? [{t: x[1].tag(p.m[x[0]]), say: x[1].say(p.m[x[0]], p), bad: x[1].bad}] : p.sk.flatMap(k => { const b = k.badge && k.badge(p); return b ? [{t: `${b[0]} ${b[1]}`.trim(), say: k.say(p)}] : []; }));
+/* 角标最多占几行：灰色的最多两行，手机上角色牌矮，连红色和“限”“命”一共两行，免得盖住手牌数。灰色的放不下就收成“还有 N 项”，这里返回收起来的 */
+const NARROW = matchMedia('(max-width:820px)'), SHORT = matchMedia('(max-width:820px) and (max-height:620px)'); // SHORT：最小的手机，第二行要留给装备
+const folded = p => { const l = badges(p), g = l.filter(x => !x.bad), n = NARROW.matches ? Math.max(1, (SHORT.matches ? 1 : 2) - (l.length - g.length) - pacts(p).length) : 2; return g.length > n ? g.slice(n - 1) : []; };
 /* 限定技、使命技的状态：头像小签上的短字，和点开后的整句 */
 const PACT = {ready: ['未用', '还没用，每局一次'], live: ['生效中', '已用，正在生效'], spent: ['已用', '已经用掉'], doing: ['进行中', '还在进行'], won: ['成功', '已成功'], lost: ['失败', '已失败']};
 const pacts = p => p.sk.map(k => [k, CD.skillState(G, p, k)]).filter(x => x[1]);
 const pactSay = (k, s) => `${k.once ? '限定技' : '使命技'}「${k.n}」${PACT[s][1]}`;
 function status(p) {
-  const st = []; if (p.v.fac && !p.veil) st.push(`现在是${p.v.fac}势力，只有${p.v.fac}势力技生效`); if (p.veil) st.push('隐匿中：没有技能和体力值，自己的回合开始时，或要扣减体力时登场，那次扣减会被防止'); if (p.judge.length) st.push('判定区有' + p.judge.map(j => `【${KINDS[CD.jk(j)].n}】`).join('')); if (p.link) { const l = G.ps.filter(q => q !== p && q.alive && q.link); st.push(`【${KINDS.cable.n}】横置中：受到火焰或雷电伤害后解开，${l.length ? '并把伤害传给' + l.map(q => q === me ? '你' : q.n).join('、') : '再有别人横置，伤害就会传过去'}`); } if (p.h.clan) { const l = G.ps.filter(q => q !== p && q.alive && q.h.clan === p.h.clan); st.push(`${p.h.clan}一族：${l.length ? '同场的同族有' + l.map(q => q === me ? '你' : q.n).join('、') : '场上没有其他同族'}`); } if (p.stun) st.push('翻面中：下个回合跳过，并翻回正面'); for (const [k, x] of pacts(p)) st.push(pactSay(k, x)); for (const [k, M] of marks(p)) st.push(M.say(p.m[k]));
+  const st = []; if (p.veil) st.push('隐匿中：没有技能和体力值，自己的回合开始时，或要扣减体力时登场，那次扣减会被防止'); if (p.judge.length) st.push('判定区有' + p.judge.map(j => `【${KINDS[CD.jk(j)].n}】`).join('')); if (p.link) { const l = G.ps.filter(q => q !== p && q.alive && q.link); st.push(`【${KINDS.cable.n}】横置中：受到火焰或雷电伤害后解开，${l.length ? '并把伤害传给' + l.map(q => q === me ? '你' : q.n).join('、') : '再有别人横置，伤害就会传过去'}`); } if (p.h.clan) { const l = G.ps.filter(q => q !== p && q.alive && q.h.clan === p.h.clan); st.push(`${p.h.clan}一族：${l.length ? '同场的同族有' + l.map(q => q === me ? '你' : q.n).join('、') : '场上没有其他同族'}`); } if (p.stun) st.push('翻面中：下个回合跳过，并翻回正面'); for (const [k, x] of pacts(p)) st.push(pactSay(k, x)); for (const x of badges(p)) st.push(x.say);
   if (p.t.only) st.push('本回合只能对' + p.t.only.map(t => t.n).join('、') + '用牌'); const ban = Object.keys(p.ban).filter(s => p.ban[s] && p.ban[s] !== 'mech').map(s => CD.SLOTS[s]); if (ban.length) st.push('没有' + ban.join('、') + '栏');
   return st;
 }
@@ -724,7 +729,7 @@ function rich(t, log) {
 }
 /* 提示里的牌名配小图，人名配头像，技能名配星标 */
 const pict = t => { t = rich(t).replace(/<span class="kw" data-k="(\w+)">/g, (m, k) => m + ART.icon(k)).replace(/<span class="kw sk1"[^>]*>/g, m => m + ic('skill')); return G ? G.ps.reduce((a, p) => a.replace(new RegExp(`${p.n}(?![^<]*>)`, 'g'), `<span class="pw">${fc(p)}${p.n}</span>`), t) : t; };
-const chips = st => `<div class="chs">${st.map(x => `<span>${/【/.test(x) ? '' : ic(/^翻面/.test(x) ? 'flip' : 'mark')}<div>${pict(x)}</div></span>`).join('')}</div>`;
+const chips = st => `<div class="chs">${st.map(x => `<span>${/^判定区|^【/.test(x) ? '' : ic(/^翻面/.test(x) ? 'flip' : 'mark')}<div>${pict(x)}</div></span>`).join('')}</div>`;
 const seatStats = p => `<div class="sts"><span class="hpv">${p.veil ? '<b>体力未公开</b>' : Array.from({length: p.max}, (_, i) => `<i class="${i < p.hp ? '' : 'off'}"></i>`).join('')}${p.veil ? '' : `<b>${Math.max(0, p.hp)}/${p.max}</b>`}</span>${[p.shield && ['shield', '护盾', p.shield], ['hand', '手牌', p.hand.length], ['range', '攻击范围', G.range(p)], p !== me && p.alive && me.alive && ['dist', '和你距离', G.dist(me, p)]].filter(Boolean).map(([k, n, v]) => `<span>${ic(k)}${n}<b>${v}</b></span>`).join('')}</div>`;
 const SH = {}; for (const h of Object.values(HEROES)) for (const k of h.skills) SH[k.id] = h;
 const skillTip = k => { const h = SH[k.id]; if (!h) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${k.n}</b><em>八人局掌灯人的技能</em></div>${skHTML(k.d)}</div></div>`; return `<div class="tk"><span class="fc" style="--f:${FAC[h.fac]}">${ART.face(h.id)}</span><div class="t1"><b>${k.n}</b><em>${h.n}的技能</em></div></div>${skHTML(k.d)}`; };
@@ -737,6 +742,8 @@ function seatTip(p) {
   const k = p.shown || p === me ? p.role : guess[p.i], r = p.shown || p === me ? ROLES[k].n : k ? `你猜是${ROLES[k].n}` : '身份未知', e = G.eqs(p), st = status(p);
   return `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>${hd(p).title}</em></div><i class="idt">${k ? mark(k) : ic('eye')}${r}</i></div>${seatStats(p)}${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}${e.length ? `<p class="t3">${e.map(c => `<span>${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('')}</p>` : ''}${st.length ? chips(st) : ''}${p.sk.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 }
+/* “还有 N 项”的气泡：只说收起来的那几个标记 */
+function foldTip(p) { const l = folded(p); return l.length ? `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>收起的 ${l.length} 个标记</em></div></div><div class="mks">${l.map(x => `<div><i>${x.t}</i><p>${pict(x.say)}</p></div>`).join('')}</div>${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}` : ''; }
 const heroTip = h => `<div class="tk"><span class="fc" style="--f:${FAC[h.fac]}">${ART.face(h.id)}</span><div class="t1"><b>${h.n}</b><em>${h.title}</em></div></div>${h.skills.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 /* 阶段条的气泡：这一阶段做什么，场上谁有技能在这时发动 */
 function phTip(k) {
@@ -746,8 +753,8 @@ function phTip(k) {
 const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip);
 let tipEl = null, tipW = null, tipT = 0, tipM = 0, swallow = false, pinT = 0, pinned = false; // tipW：等着弹出的元素；tipM：鼠标上次移动的时刻；pinned：鼠标停满 PIN 毫秒，气泡固定住，点别处才收
 const PIN = 2000;
-const tipFind = t => t.closest ? t.closest('[data-ph],[data-k],[data-h],[data-ro],.no[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
-function tipHTML(e) { const d = e.dataset; if (d.ph) return phTip(d.ph); if (d.h) return heroTip(HEROES[d.h] || CD.VEIL); if (d.ro) return `<div class="tk c">${mark(d.ro)}<div><div class="t1"><b>${ROLES[d.ro].n}</b><em>${e.closest('#home') ? `${opt.n === 8 ? '八' : '五'}人局里有 ${CD.SETUPS[opt.n].filter(r => r === d.ro).length} 名` : '你'}</em></div><p>${ROLES[d.ro].goal}。</p></div></div>${goal(d.ro)}`; if (d.no) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${d.no} 号位</b><em>你</em></div><p>从掌灯人开始按行动顺序数。${+d.no === 1 ? '你每轮最先行动。' : `你每轮第 ${d.no} 个行动，和掌灯人的距离是 ${Math.min(d.no - 1, opt.n - d.no + 1)}。`}</p></div></div>`; if (d.j && G) { const p = G.ps[d.j]; return cardTip(d.k) + `<p class="t3"><span>${fc(p)}在${p === me ? '你' : p.n}的判定区，这张是 ${d.f}</span></p>`; } if (d.k) return cardTip(d.k); if (d.r) return G ? roleTip(G.ps[d.r]) : ''; if (d.s) return SK[d.s] ? skillTip(SK[d.s]) : ''; return G ? seatTip(G.ps[d.p ?? d.i]) : ''; }
+const tipFind = t => t.closest ? t.closest('[data-mk],[data-ph],[data-k],[data-h],[data-ro],.no[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
+function tipHTML(e) { const d = e.dataset; if (d.mk) return G ? foldTip(G.ps[d.mk]) : ''; if (d.ph) return phTip(d.ph); if (d.h) return heroTip(HEROES[d.h] || CD.VEIL); if (d.ro) return `<div class="tk c">${mark(d.ro)}<div><div class="t1"><b>${ROLES[d.ro].n}</b><em>${e.closest('#home') ? `${opt.n === 8 ? '八' : '五'}人局里有 ${CD.SETUPS[opt.n].filter(r => r === d.ro).length} 名` : '你'}</em></div><p>${ROLES[d.ro].goal}。</p></div></div>${goal(d.ro)}`; if (d.no) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${d.no} 号位</b><em>你</em></div><p>从掌灯人开始按行动顺序数。${+d.no === 1 ? '你每轮最先行动。' : `你每轮第 ${d.no} 个行动，和掌灯人的距离是 ${Math.min(d.no - 1, opt.n - d.no + 1)}。`}</p></div></div>`; if (d.j && G) { const p = G.ps[d.j]; return cardTip(d.k) + `<p class="t3"><span>${fc(p)}在${p === me ? '你' : p.n}的判定区，这张是 ${d.f}</span></p>`; } if (d.k) return cardTip(d.k); if (d.r) return G ? roleTip(G.ps[d.r]) : ''; if (d.s) return SK[d.s] ? skillTip(SK[d.s]) : ''; return G ? seatTip(G.ps[d.p ?? d.i]) : ''; }
 function tipShow(e) {
   const h = tipHTML(e); if (!h) return; tipEl = e; put(tip, h); tip.hidden = false; tipPlace(e);
 }
@@ -816,13 +823,10 @@ function judges(el, p) {
 }
 /* 滚雷劈下来 */
 function strike(p) { const d = document.createElement('div'); d.className = 'strike'; d.innerHTML = '<svg viewBox="0 0 60 120" aria-hidden="true"><path d="M36 0 14 62h15L20 120 50 48H33L46 0z"/></svg>'; seats[p.i].append(d); setTimeout(() => d.remove(), 700); }
-/* 横置和翻面直接画在牌上，不用标签。头像右上角：红色是会影响行动的状态，全部显示；灰色是技能标记，最多两个，其余点开看；带“限”“命”圆印的是限定技和使命技，一直显示 */
+/* 横置和翻面直接画在牌上，不用标签。头像右上角：红色是会影响行动的状态，全部显示；灰色是技能标记，手机和电脑各有上限，其余收成“还有 N 项”，指着或点一下就看得到；带“限”“命”圆印的是限定技和使命技，一直显示 */
 function tags(p) {
-  if (!p.alive) return ''; const bad = [], mk = [], S = p.m;
-  for (const [k, M] of marks(p)) if (M.bad) bad.push(M.tag(S[k]));
-  for (const k of p.sk) { const b = k.badge && k.badge(p); if (b) mk.push(`${b[0]} ${b[1]}`); }
-  for (const [k, M] of marks(p)) if (!M.bad && M.tag) mk.push(M.tag(S[k]));
-  const more = mk.length > 2 ? mk.length - 1 : 0; return bad.map(x => `<span class="bad">${x}</span>`).join('') + pacts(p).map(([k, x]) => `<span class="pact ${x}"><i>${k.once ? '限' : '命'}</i><b>${k.n}</b><em>${PACT[x][0]}</em></span>`).join('') + (more ? mk.slice(0, 1) : mk).map(x => `<span>${x}</span>`).join('') + (more ? `<span>+${more}</span>` : '');
+  if (!p.alive) return ''; const l = badges(p), mk = l.filter(x => !x.bad), n = folded(p).length, one = mk.length - n;
+  return l.filter(x => x.bad).map(x => `<span class="bad">${x.t}</span>`).join('') + pacts(p).map(([k, x]) => `<span class="pact ${x}"><i>${k.once ? '限' : '命'}</i><b>${k.n}</b><em>${PACT[x][0]}</em></span>`).join('') + mk.slice(0, one).map(x => `<span>${x.t}</span>`).join('') + (n ? `<span class="fold" data-mk="${p.i}">${one || l.length > mk.length || pacts(p).length ? `还有 ${n} 项` : `${n} 项`}</span>` : '');
 }
 function render() {
   if (!G) return; const s = state(), play = !!(req && req.t === 'play'), ar = aims(), busy = now && !play && !G.over && !now.fin, hit = new Map(busy && !(sel && sel.targets.length) ? now.ts.filter(p => !(now.lanes.get(p) && laneRes(now.lanes.get(p)))).map(p => [p, now.tone]) : ar.map(x => [x[1], x[2]]));
