@@ -8,7 +8,7 @@ CD.rank = h => ({1: 'A', 11: 'J', 12: 'Q', 13: 'K'})[h] || String(h);
 const red = c => c.s < 2;
 CD.red = red;
 /* 判定区里的一张牌当作哪种延时锦囊：{c: 牌, k: 代号}，没写 k 就是牌本身 */
-const jk = j => j.k || j.c.k, col = c => red(c) ? '红' : '黑', mix = cs => cs.every(c => col(c) === col(cs[0])) ? col(cs[0]) : '无'; /* 几张牌合成一张时的颜色 */
+const jk = j => j.k || j.c.k, col = c => c.ghost ? '无' : red(c) ? '红' : '黑', mix = cs => cs.every(c => col(c) === col(cs[0])) ? col(cs[0]) : '无'; /* 几张牌合成一张时的颜色 */
 CD.jk = jk;
 
 CD.KINDS = {
@@ -99,13 +99,17 @@ CD.makeDeck = function () {
 /* 牌堆里的一张牌换成不带“赠”字的【毒菇】：花色点数照旧，编号加 BANED，联机时对方靠编号认牌 */
 CD.BANED = 5000; CD.baned = c => ({id: CD.BANED + c.id, k: 'poison', s: c.s, h: c.h});
 
+/* 没有实体牌、靠技能“视为使用”的延时锦囊放进判定区时，用这张虚拟牌占位：没有颜色、花色和点数，离开判定区就消失，不进任何人的手牌和弃牌堆。
+   编号里写着是哪一种，联机时对方靠编号就能还原 */
+CD.GHOST = 9000; const LATE = ['fog', 'famine', 'storm'], ghosts = {}; CD.ghost = id => ghosts[id] ||= {id, k: LATE[(id - CD.GHOST) % 3], s: 9, h: 1, ghost: true};
+
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 const VAL = {soup: 9, poison: 6.5, salve: 6.5, dig: 7, clear: 5.6, dodge: 5, snatch: 5.2, toss: 4.4, duel: 3.6, blaze: 2.4, borrow: 2, market: 3.4, lantern: 2.6, din: 3.2, tide: 3.2, cable: 2.5, fog: 5, famine: 4.8, storm: .6, hit: 4, edge: 4.4};
 const EQV = {box: 3.6, twin: 2.5, blade: 2.8, frost: 2.6, maul: 2.5, sabre: 3, spear: 2.8, axe: 3.3, trident: 2.8, fan: 3.2, bow: 3.2, mirror: 4, wood: 3.8, cape: 2.4, robe: 3, bell: 3.4, boots: 2.6};
 const DELAY = /^(fog|famine|storm)$/;
 /* 并蒂枪给的主动技 */
-const SPEAR = {id: 'spear', n: '并蒂枪', tag: '装备', d: CD.KINDS.spear.d, act: {why: (G, p) => p.hand.length < 2 ? '要有两张手牌' : G.whyHit(p), can: (G, p) => p.hand.length >= 2 && (p.t.hits || 0) < G.hitLimit(p), cards: {min: 2, max: 2, f: () => true}, targets: {min: 1, max: 1, f: (G, p, t) => t !== p && G.can(p, t) && !G.lone(t) && (p.t.far || G.inR(p, t))},
+const SPEAR = {id: 'spear', n: '并蒂枪', tag: '装备', d: CD.KINDS.spear.d, act: {why: (G, p) => p.hand.length < 2 ? '要有两张手牌' : G.whyHit(p), can: (G, p) => p.hand.length >= 2 && (p.t.hits || 0) < G.hitLimit(p), cards: {min: 2, max: 2, f: () => true}, targets: {min: 1, max: 1, f: (G, p, t) => t !== p && G.can(p, t) && !G.lone(t) && (p.t.far || G.any(p, 'reach') || G.inR(p, t))},
   async run(G, p, cs, ts) { p.t.hits = (p.t.hits || 0) + 1; await G.skill(p, '并蒂枪', cs.map(c => G.cn(c)).join('、') + '当【突袭】', ts); await G.takeAll(p, cs); const was = p.t.last, x = cs.every(red) ? '红' : cs.some(red) ? '无' : '黑'; p.t.last = x; await G.attack(p, ts, {cards: cs}); G.disc.push(...cs); if (p.alive) await G.each(p, 'used', cs[0], 'hit', was, x); },
   ai(G, p) { if (p.hand.some(c => G.kind(p, c) === 'hit')) return null; const l = G.cheap(p, p.hand).filter(c => G.val(p, c) < 4.5).slice(0, 2), t = G.foes(p, G.others(p).filter(t => G.can(p, t) && G.inR(p, t) && G.soft(p, t)))[0]; return t && l.length === 2 && {score: 47, cards: l, targets: [t]}; }}};
 /* 明察：八人局的掌灯人开局用一次，用过就从技能里拿掉 */
@@ -239,7 +243,10 @@ class Game {
   async got(p, n, verb = '得') { if (n > 0) await this.ev('draw', {p, n, verb}); }
   async virtual(p, k, ts, f, nat) { await this.ev('virtual', {p, k, ts: ts.slice(), ...(nat ? {nat} : {})}); await this.all('seeVirtual', p, k); const r = await f(); await this.ev('shut'); return r; }
   nm(p) { return `〔${p.n}〕`; }
-  cn(c) { return `【${CD.KINDS[c.k].n}${c.nat ? '·' + CD.NAT[c.nat] : ''}】${CD.SUITS[c.s]}${CD.rank(c.h)}`; }
+  cn(c) { return `【${CD.KINDS[c.k].n}${c.nat ? '·' + CD.NAT[c.nat] : ''}】${c.ghost ? '' : CD.SUITS[c.s] + CD.rank(c.h)}`; }
+  /* 虚拟牌：放进判定区时造一张，进弃牌堆时直接消失 */
+  ghost(k) { this.ghostN = (this.ghostN || 0) + 1; return CD.ghost(CD.GHOST + this.ghostN * 3 + LATE.indexOf(k)); }
+  bin(...cs) { this.disc.push(...cs.filter(c => !c.ghost)); }
 
   /* ---------- 位置 ---------- */
   alive() { return this.ps.filter(p => p.alive); }
@@ -289,7 +296,7 @@ class Game {
     if (!p.alive || n <= 0 || !this.need(n)) return []; const got = Array.from({length: n}, () => low ? this.low() : this.top()); p.hand.push(...got);
     if (!quiet) this.log(`${this.nm(p)}${low ? '从牌堆底' : ''}摸 ${n} 张牌`); await this.ev('draw', {p, n}); await this.passBane(p, got); return got;
   }
-  give(p, c) { if (!c) return; if (p.alive) p.hand.push(c); else this.disc.push(c); }
+  give(p, c) { if (!c || c.ghost) return; if (p.alive) p.hand.push(c); else this.disc.push(c); }
   /* 把牌拿离角色，不进弃牌堆。hide 为真表示扣着拿走（被人拿去、扣置），【毒菇】不发作 */
   async take(p, c, hide) {
     const i = p.hand.indexOf(c); if (i >= 0) { p.hand.splice(i, 1); if (c.k === 'poison' && !hide) await this.bane(p, [c]); return c; }
@@ -315,7 +322,7 @@ class Game {
   /* 牌进弃牌堆前，p 的技能可以留下几张（「仆从」）。返回没被留下的 */
   async salvage(p, cs, why) { if (!cs.length || !p.alive || this.over) return cs; const l = await this.anyA(p, 'salvage', cs, why) || []; return cs.filter(c => !l.includes(c)); }
   /* safe 为真时弃【毒菇】不失去体力；by 是动手弃牌的人，不写就是自己弃的 */
-  async discard(p, cs, safe, by) { cs = cs.filter(Boolean); if (!cs.length) return; if (this.ph === 'drop' && this.cur === p) (p.t.dropped ||= []).push(...cs); const bad = safe ? [] : cs.filter(c => c.k === 'poison' && p.hand.includes(c)); const mine = !by || by === p ? cs.filter(c => p.hand.includes(c)) : [], hold = mine.length && p.sk.some(s => s.salvage) ? mine : []; for (const c of cs) { if (!hold.includes(c)) this.disc.push(c); await this.take(p, c, true); } if (p.alive && !this.inDiscard) await this.each(p, 'onDiscard', cs.length); this.log(`${this.nm(p)}弃掉${cs.map(c => this.cn(c)).join('、')}`); await this.ev('discard', {p, ph: this.ph, cs}); this.disc.push(...await this.salvage(p, hold, '弃置')); if (bad.length) await this.bane(p, bad); }
+  async discard(p, cs, safe, by) { cs = cs.filter(Boolean); if (!cs.length) return; if (this.ph === 'drop' && this.cur === p) (p.t.dropped ||= []).push(...cs); const bad = safe ? [] : cs.filter(c => c.k === 'poison' && p.hand.includes(c)); const mine = !by || by === p ? cs.filter(c => p.hand.includes(c)) : [], hold = mine.length && p.sk.some(s => s.salvage) ? mine : []; for (const c of cs) { if (!hold.includes(c)) this.bin(c); await this.take(p, c, true); } if (p.alive && !this.inDiscard) await this.each(p, 'onDiscard', cs.length); this.log(`${this.nm(p)}弃掉${cs.map(c => this.cn(c)).join('、')}`); await this.ev('discard', {p, ph: this.ph, cs}); this.disc.push(...await this.salvage(p, hold, '弃置')); if (bad.length) await this.bane(p, bad); }
   async flip(p, why) { if (!this.need(1)) return {k: 'hit', s: 2, h: 1, id: -1}; /* 平局了，给张假牌让调用处走完 */ let c = this.top(); this.log(`${this.nm(p)}进行「${why}」判定：${this.cn(c)}`); await this.ev('flip', {p, c, why});
     /* 判定牌生效前：从当前回合的人起，依次问要不要打出一张牌代替它，被换下的进弃牌堆 */
     for (const q of this.order(this.cur?.alive ? this.cur : p)) { const x = !this.over && q.alive && await this.anyA(q, 'rejudge', p, c, why); if (x) { this.disc.push(c); c = x; this.log(`「${why}」的判定牌换成${this.cn(c)}`); await this.ev('flip', {p, c, why, swap: true}); } }
@@ -343,7 +350,8 @@ class Game {
     this.log(`${this.nm(t)}受到${src && src !== t ? this.nm(src) + '的 ' : ' '}${n} 点${o.nat ? {F: '火焰', T: '雷电'}[o.nat] : ''}伤害${ab ? `，护盾抵 ${ab} 点` : ''}${t.veil ? '' : `（${Math.max(0, t.hp)}/${t.max}）`}`, 'dmg', {to: t.i, by: src ? src.i : -1, n, ab, hp: t.veil ? 99 : Math.max(0, t.hp)});
     await this.ev('dmg', {p: t, n, src, ab, nat: o.nat, via: o.via, card: !!o.kind, wide: !!o.wide || /^(din|tide)$/.test(o.kind)}); // wide：群体伤害
     const link = o.nat && t.link; if (link) t.link = false;
-    if (t.hp <= 0) await this.dying(t, src);
+    if (ab && !t.shield) await this.each(t, 'unshield', n, src); /* 护盾和体力同时扣，所以在濒死之前 */
+    if (t.hp <= 0 && t.alive) await this.dying(t, src);
     if (this.over) return n;
     if (src?.alive && src !== t) await this.each(src, 'onDeal', t, n);
     if (t.alive) { await this.each(t, 'onDamaged', n, src, o); await this.all('seeDamage', t, src, n); }
@@ -399,7 +407,7 @@ class Game {
   async die(t, src) {
     t.alive = false; t.shown = true; t.hp = 0; if (src && src !== t) src.kills++;
     this.log(`${this.nm(t)}出局，身份是${CD.ROLES[t.role].n}`, 'die', {to: t.i, by: src ? src.i : -1});
-    t.hadMech = this.mech(t).length > 0; const cs = this.zone(t); t.hand = []; t.eq = {w: null, a: null, p: null, m: null}; t.judge = []; t.link = false; this.disc.push(...cs);
+    t.hadMech = this.mech(t).length > 0; const cs = this.zone(t); t.hand = []; t.eq = {w: null, a: null, p: null, m: null}; t.judge = []; t.link = false; this.bin(...cs);
     this.clearPiles(t);
     await this.ev('die', {p: t, src, left: this.alive().length}); this.check(); if (this.over) return; await this.each(t, 'gone', src); await this.all('seeDie', t, src); if (this.over) return;
     if (src?.alive && src !== t) {
@@ -432,7 +440,7 @@ class Game {
   spec(p, c, kind) { // 返回 {list,min,max,auto}
     kind = kind || this.kind(p, c); const ok = t => this.can(p, t) && !this.barred(t, p, kind), o = this.others(p).filter(ok); const one = l => ({list: l.filter(t => !this.lone(t)), min: 1, max: 1}), many = l => l.length < 2 ? l.filter(t => !this.lone(t)) : l;
     switch (kind) {
-      case 'hit': { const max = 1 + this.sum(p, 'hitTargets') + (p.eq.w?.k === 'trident' && p.hand.length === 1 && p.hand[0] === c ? 2 : 0), l = o.filter(t => p.t.far || this.inR(p, t)); return max < 2 ? one(l) : {list: many(l), min: 1, max}; }
+      case 'hit': { const max = 1 + this.sum(p, 'hitTargets') + (p.eq.w?.k === 'trident' && p.hand.length === 1 && p.hand[0] === c ? 2 : 0), l = o.filter(t => p.t.far || this.any(p, 'reach') || this.inR(p, t)); return max < 2 ? one(l) : {list: many(l), min: 1, max}; }
       case 'snatch': return one(o.filter(t => this.zone(t).length && this.dist(p, t) <= 1));
       case 'toss': return one(o.filter(t => this.zone(t).length));
       case 'duel': return one(o);
@@ -492,7 +500,7 @@ class Game {
     const was = await this.played(p, c, k, ts, false, o); let res = null;
     if (!p.alive || this.over) { this.disc.push(...all); return; }
     if (K.type === 'e') { const old = p.eq[K.slot]; if (old) { this.disc.push(old); await this.take(p, old); } if (p.alive && !p.ban[K.slot]) p.eq[K.slot] = c; else this.disc.push(c); await this.ev('equip', {p, c}); await this.done(p, c, k, was); return; }
-    const so = {cards: [c], far: o.far, used: true, nat: nat || null}; if (k === 'hit') res = await this.strike(p, ts, so);
+    const so = {cards: [c], far: o.far, used: true, nat: nat || null}; if (k === 'hit') { res = await this.strike(p, ts, so); o.ts = so.ts; }
     else if (k === 'soup') await this.heal(p, 1);
     else if (k === 'edge') p.t.edge = 1;
     else await this.trick(p, c, k, ts, o.far, o);
@@ -533,7 +541,7 @@ class Game {
   async strike(src, ts, o = {}) {
     ts = o.ts = ts.filter(t => !this.barred(t, src)); if (!ts.length) return []; // onHitUse 里可以往 ts 加目标
     if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return []; }
-    const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
+    const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, weak: 0, free: o.far === true, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
     for (const s of src.sk.slice()) if (s.onHitUse && this.works(src, s, 'onHitUse')) dmg += await s.onHitUse(this, src, ts, all) || 0;
     let nat = o.nat !== undefined ? o.nat : o.cards?.length === 1 ? o.cards[0].nat : null; if (!nat && o.nat === undefined && await this.fanned(src)) nat = 'F'; // 实体牌在使用之前已经问过，o.nat 有值
     const col = o.cards?.length ? (o.cards.every(red) ? 'red' : o.cards.every(c => !red(c)) ? 'black' : null) : null;
@@ -546,7 +554,7 @@ class Game {
     for (const t of ts.slice()) if (on(t)) { await this.each(t, 'aimed', src); if (t !== src && on(t)) await this.each(t, 'marked', src, 'hit'); }
     for (const t of ts) {
       if (this.over || !src.alive) break; if (!t.alive) continue;
-      await this.ev('at', {p: t, k: 'hit', by: o.tag || o.by || src}); const plus = mod.get(t), pow = dmg + plus.dmg, mute = src.t.charm === t || plus.mute || this.gnawed(t) > 0; if (src.t.charm === t) src.t.charm = null;
+      await this.ev('at', {p: t, k: 'hit', by: o.tag || o.by || src}); const plus = mod.get(t), pow = dmg + plus.dmg + (t.hp <= all.weak ? 1 : 0), mute = src.t.charm === t || plus.mute || this.gnawed(t) > 0; if (src.t.charm === t) src.t.charm = null;
       if (o.cards?.length && ts.length === 1 && await this.anyA(t, 'void', src, 'hit')) { res.push(false); continue; }
       if (this.any(t, 'immune', src, nat)) { const s = t.sk.find(s => this.works(t, s, 'immune') && s.immune?.(this, t, src, nat)); await this.note(t, s.n, '普通【突袭】无效'); this.log(`${nat ? '' : '普通'}【突袭】对${this.nm(t)}无效`); await this.ev('block', {p: t}); res.push(false); continue; }
       const pierce = w() === 'blade' || plus.pierce, arm = pierce ? null : CD.armor(t);
@@ -598,7 +606,7 @@ class Game {
     const bad = !/dig|lantern|market|salve/.test(k); ts = o.ts = ts.filter(t => !this.barred(t, p, k)); if (!ts.length) return; if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return; } for (const t of ts.slice()) if (await this.spared(t, p, k, far, c && (o.all || [c]))) ts.splice(ts.indexOf(t), 1); if (!ts.length) return;
     if (c && ts.length === 1 && !DELAY.test(k)) for (const t of await this.extra(p, k, c, ts)) if (!await this.spared(t, p, k, far, c && (o.all || [c]))) ts.push(t);
     for (const t of ts) if (t !== p && t.alive && p.alive && !this.over) await this.each(t, 'marked', p, k);
-    if (DELAY.test(k)) { const t = ts[0]; if (t !== p) { this.harm(p, t, .7); if (await this.anyA(t, 'void', p, k)) return; } if (!t.alive) return; t.judge.push({c, k}); c.held = true; await this.ev('mark', {p: t}); return; }
+    if (DELAY.test(k)) { const t = ts[0]; if (t !== p) { this.harm(p, t, .7); if (await this.anyA(t, 'void', p, k)) return; } if (!t.alive) return; c ||= this.ghost(k); t.judge.push({c, k}); c.held = true; await this.ev('mark', {p: t}); return; }
     let pool = null; if (k === 'market') { const n = this.alive().length; if (!this.need(n)) return; pool = Array.from({length: n}, () => this.top()); this.log('【开市】亮出 ' + pool.map(x => this.cn(x)).join('、')); await this.ev('pool', {p, cs: pool.slice()}); }
     const poll = ts.length > 1 ? {} : null;
     for (const t of ts) {
@@ -608,7 +616,7 @@ class Game {
       if (ts.length === 1 && t !== p && await this.anyA(t, 'void', p, k)) continue;
       if (await this.nullified(p, t, k, bad, poll)) { await this.ev('block', {p: t, k: 'clear'}); continue; } if (!t.alive || !p.alive && !pool || this.over) continue;
       if (k === 'dig') await this.draw(t, 2);
-      else if (k === 'snatch') { const x = await this.pickFrom(p, t, `【暗渡】：获得${t.n}的一张牌`, true); if (x) { const pub = !t.hand.includes(x); if (t.judge.some(j => j.c === x)) this.help(p, t, .8); await this.steal(p, t, x); this.log(`${this.nm(p)}获得${this.nm(t)}的${pub ? this.cn(x) : '一张手牌'}`); await this.ev('move', {from: t, to: p, n: 1}); } }
+      else if (k === 'snatch') { const x = await this.pickFrom(p, t, `【暗渡】：获得${t.n}的一张牌`, true); if (x) { const pub = !t.hand.includes(x); if (t.judge.some(j => j.c === x)) this.help(p, t, .8); await this.steal(p, t, x); if (x.ghost) { this.log(`${this.nm(t)}判定区里视为使用的${this.cn(x)}移去，没有牌可以获得`); await this.did(t, `移去${CD.KINDS[x.k].n}`, 'help'); } else { this.log(`${this.nm(p)}获得${this.nm(t)}的${pub ? this.cn(x) : '一张手牌'}`); await this.ev('move', {from: t, to: p, n: 1}); } } }
       else if (k === 'toss') { const x = await this.pickFrom(p, t, `【掀摊】：弃掉${t.n}的一张牌`, true); if (x) { if (t.judge.some(j => j.c === x)) this.help(p, t, .8); await this.discard(t, [x], false, p); } }
       else if (k === 'duel') { let a = t, b = p; while (a.alive && b.alive && !this.over) { const me = a, foe = b; if (!await this.needHit(a, `与${b.n}【对峙】，打出【突袭】？`, () => { const a = this.att(me, foe); this.hint(a > -.8 ? `不当${foe.n}是同伴，有【突袭】就跟` : me.hp <= 1 ? '只剩 1 点体力，只能跟' : `当${foe.n}是同伴，不跟`); return a > -.8 || me.hp <= 1; })) { if (await this.damage(a, 1, b, {kind: k})) o.hurt = true; break; } [a, b] = [b, a]; } }
       else if (k === 'blaze') { const [x] = await this.chooseCards(t, {title: `${p.n}的【照影】：亮出一张手牌`, list: t.hand, min: 1, ai: () => [t.hand[this.R() * t.hand.length | 0]]}); if (!x) continue; this.log(`${this.nm(t)}亮出${this.cn(x)}`); await this.ev('show', {p: t, c: x}); const d = await this.respond(p, `【照影】：弃一张${CD.SUITS[x.s]}花色的手牌，对${t.n}造成 1 点火焰伤害？`, y => y.s === x.s, l => { const y = this.cheap(p, l)[0]; return this.val(p, y) < 6 || t.hp <= 1 ? y : null; }); if (d) { await this.discard(p, [d]); if (await this.damage(t, 1, p, {nat: 'F', kind: k})) o.hurt = true; } }
@@ -648,16 +656,16 @@ class Game {
     let skip = false, noDraw = false;
     this.phase('judge'); if (!this.any(p, 'noJudge')) for (const j of p.judge.slice().reverse()) { // 判定阶段：后放的先判
       if (!p.alive || this.over) return; const c = j.c, k = jk(j), i = p.judge.indexOf(j); if (i < 0) continue; p.judge.splice(i, 1); await this.ev('judge', {p, c, k}); const off = await this.nullified(p, p, k, true); let away = true, r = off ? 'off' : 'safe', f = null, to = null;
-      if (!off) { f = await this.flip(p, CD.KINDS[k].n); if (this.over) { this.disc.push(c); return; }
+      if (!off) { f = await this.flip(p, CD.KINDS[k].n); if (this.over) { this.bin(c); return; }
         if (k === 'fog') { if (f.s !== 0) { skip = true; r = 'hit'; this.log(`${this.nm(p)}困在雾里，跳过出牌阶段`); await this.ev('lost', {p, k: 'skip-play'}); } } else if (k === 'famine') { if (f.s !== 3) { noDraw = true; r = 'hit'; this.log(`${this.nm(p)}断了炊，跳过摸牌阶段`); await this.ev('lost', {p, k: 'skip-draw'}); } }
-        else if (f.s === 2 && f.h >= 2 && f.h <= 9) { this.disc.push(c); await this.ev('judged', {p, c, k, f, r: 'hit'}); await this.damage(p, 3, null, {nat: 'T', kind: 'storm'}); continue; }
+        else if (f.s === 2 && f.h >= 2 && f.h <= 9) { this.bin(c); await this.ev('judged', {p, c, k, f, r: 'hit'}); await this.damage(p, 3, null, {nat: 'T', kind: 'storm'}); continue; }
         if (k !== 'storm') await this.ev('judged', {p, c, k, f, r});
         if (k === 'fog' && f.s === 0 || k === 'famine' && f.s === 3) for (const q of this.order(p)) if (away && q.alive && await this.anyA(q, 'seePass', p, c, k)) away = false; }
       if (k === 'storm') { const q = this.others(p).find(q => !q.judge.some(j => jk(j) === 'storm')) || p; q.judge.push({c, k}); away = false; to = q; this.log(`【滚雷】移到${this.nm(q)}处`); }
       if (off || k === 'storm') await this.ev('judged', {p, c, k, f, r, to});
-      if (away) this.disc.push(c); }
+      if (away) this.bin(c); }
     if (!p.alive || this.over) return;
-    this.phase('draw'); if (!noDraw) { await this.each(p, 'drawStart'); this.step++; /* 平常摸的牌另算一步，不混进刚才技能的回放 */ if (!await this.anyA(p, 'drawElse') && p.alive && !this.over) await this.draw(p, 2 + this.sum(p, 'drawN')); } if (!skip && this.any(p, 'noPlay')) { skip = true; this.log(`${this.nm(p)}跳过出牌阶段`); } if (!skip && p.alive && !this.over) { this.phase('play'); await this.play(p); }
+    this.phase('draw'); if (!noDraw) { await this.each(p, 'drawStart'); this.step++; /* 平常摸的牌另算一步，不混进刚才技能的回放 */ if (!await this.anyA(p, 'drawElse') && p.alive && !this.over) await this.draw(p, Math.max(0, 2 + this.sum(p, 'drawN') - (p.m.winter || 0))); /* 「凛冬」 */ } if (!skip && this.any(p, 'noPlay')) { skip = true; this.log(`${this.nm(p)}跳过出牌阶段`); } if (!skip && p.alive && !this.over) { this.phase('play'); await this.play(p); }
     await this.after(p);
   }
   /* 走完一个回合，再触发“回合结束后”。翻面跳过的回合不算 */
