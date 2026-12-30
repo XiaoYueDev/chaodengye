@@ -17,13 +17,15 @@ const goal = k => { const g = (r, t, x) => `<span class="g1 ${x}">${r ? mark(r) 
 /* 通用弹窗：左图右文 */
 const say = (pic, title, body, row = X) => `<div class="dlg">${mark(pic, 'big')}<div><h2>${title}</h2>${body}</div></div>${row}`;
 const stats = l => `<div class="sts">${l.filter(Boolean).map(([k, n, v]) => `<span>${ic(k)}${n}<b>${v}</b></span>`).join('')}</div>`;
-const cardHTML = (c, x = '', tag = 'div', at = '') => `<${tag} class="card ${KINDS[c.k].type} ${x}" data-k="${c.k}" ${at}><span class="c1 s${c.s}"><b>${CD.rank(c.h)}</b><i>${SUITS[c.s]}</i></span>${natIcon(c)}${ART.icon(c.k)}<span class="cn">${KINDS[c.k].n}</span></${tag}>`;
+const cardHTML = (c, x = '', tag = 'div', at = '') => `<${tag} class="card ${KINDS[c.k].type} ${x}" data-k="${c.k}" ${at}>${c.ghost ? '' : `<span class="c1 s${c.s}"><b>${CD.rank(c.h)}</b><i>${SUITS[c.s]}</i></span>`}${natIcon(c)}${ART.icon(c.k)}<span class="cn">${KINDS[c.k].n}</span></${tag}>`;
 /* 角色牌：职业字与体力在左上，称号和名字竖排，下方半透明技能框 */
 const GEM = 'M13 6a5 5 0 1 0-6.5 4.8Q5.5 13 2 14.5 11 14 13 6z';
 const gems = h => `<span class="gems">${Array.from({length: h.max || h.hp}, (_, i) => `<svg viewBox="0 0 15 16" class="${i < h.hp ? '' : 'off'}"><path d="${GEM}"/></svg>`).join('')}</span>`;
 const faceHTML = h => `<span class="fac">${h.fac}</span>${gems(h)}<span class="side"><i>${h.title}</i><b>${h.n}</b></span>`;
 /* 技能文字：技能类别和分支名加粗，选项各占一行 */
-const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|升级技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^[阳阴火水风]：|^[12]级：|[≥＝]\d(?=：)/g, '<strong>$&</strong>').replace(/^(<strong>升级技<\/strong>，)(1级：)/, '$1<strong>$2</strong>').replace(/([，；])([阳阴]：)/g, '$1<strong>$2</strong>').replace(/^([①②③])([零一两]项：)/, '$1<strong>$2</strong>')}</p>`).join('');
+/* 正在结算的延时锦囊刚放进 p 的判定区。视为使用的没有实体牌，判定区里是一张虚拟牌 */
+const laid = p => !!now && p.judge.some(j => now.c && j.c === now.c || j.c.ghost && now.k === CD.jk(j) && now.ts?.includes(p));
+const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|升级技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^[阳阴火水风]：|^[12]级：|^第[一二]张：|^第三张及以后：|[≥＝]\d(?=：)/g, '<strong>$&</strong>').replace(/^(<strong>升级技<\/strong>，)(1级：)/, '$1<strong>$2</strong>').replace(/([，；])([阳阴]：)/g, '$1<strong>$2</strong>').replace(/^([①②③])([零一两]项：)/, '$1<strong>$2</strong>')}</p>`).join('');
 const textLen = h => h.skills.reduce((n, s) => n + s.d.length + 12 + 12 * (s.d.split('\n').length - 1), 0);
 /* own：现在有的技能；fac：现在的势力，别的势力的技能变淡 */
 const heroCard = (h, own, fac) => `<div class="hcard${textLen(h) > 225 ? ' dense' : ''}${textLen(h) > 330 ? ' packed' : ''}${textLen(h) > 440 ? ' jam' : ''}" style="--f:${FAC[h.fac]}">${ART.full(h.id)}${faceHTML(h)}<div class="txt">${h.skills.map(s => `<div class="sk${own && !own.includes(s) ? ' lost' : fac && s.fac && s.fac !== fac ? ' idle' : ''}"><b>${s.n}</b>${skHTML(s.d)}</div>`).join('')}<q>${h.line}</q><hr><footer><span>潮灯夜 · 原创 DIY</span><span>cdy-${h.no}</span></footer></div></div>`;
@@ -504,7 +506,7 @@ async function onEv(e) {
   if (e.t === 'round') sky(Math.min(.55, g.round / 24));
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
   const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
-  else if (e.t === 'mark') ms = drawn === 'mark' ? ms || CD.PACE[e.over !== undefined ? 'over' : now && now.c && e.p.judge.some(j => j.c === now.c) ? 'put' : 'link'] : 0; else if (e.t === 'shut' && g.cur && (net ? net.name(g.cur.i) : was && was.src === me && g.cur === me)) ms = Math.min(ms, 350); // 自己的牌打完马上能接着出（联机时是任何一个真人，和服务器同步），画面过一会儿才变暗
+  else if (e.t === 'mark') ms = drawn === 'mark' ? ms || CD.PACE[e.over !== undefined ? 'over' : laid(e.p) ? 'put' : 'link'] : 0; else if (e.t === 'shut' && g.cur && (net ? net.name(g.cur.i) : was && was.src === me && g.cur === me)) ms = Math.min(ms, 350); // 自己的牌打完马上能接着出（联机时是任何一个真人，和服务器同步），画面过一会儿才变暗
   render(); ms *= rate(); if (ms) await wait(ms); if (!net) await reading(g);
 }
 /* 把一件事画到台面上 */
@@ -539,7 +541,7 @@ function stage(e) {
   else if (e.t === 'pick') { f = live; if (!f) return; add(f, p, {pick: e.txt}); f.say = `${nm(p)}选：${e.txt}`; }
   else if (e.t === 'debut') { ART.load(['h-' + p.h.id, 'f-' + p.h.id]); if (live) { add(live, p, {sk: '登场'}); live.say = `${nm(p)}登场`; now = live; } else { reel = null; f = open({src: p, word: '登场', sk: true, ts: [], tone: 'gold', head: `${who(p)} 登场`}); } }
   else if (e.t === 'mark') {
-    const turned = e.over !== undefined, tied = !turned && seats[p.i].classList.contains('link') !== p.link, put = !turned && !tied && now && now.c && p.judge.some(j => j.c === now.c); if (!turned && !tied && !put) return; const s = turned ? (e.over ? '翻面' : p === G.cur && !G.ph ? '跳过回合' : '翻回正面') : tied ? (p.link ? '横置' : '重置') : '放进判定区';
+    const turned = e.over !== undefined, tied = !turned && seats[p.i].classList.contains('link') !== p.link, put = !turned && !tied && laid(p); if (!turned && !tied && !put) return; const s = turned ? (e.over ? '翻面' : p === G.cur && !G.ph ? '跳过回合' : '翻回正面') : tied ? (p.link ? '横置' : '重置') : '放进判定区';
     if (!put) float(p, s, 'gold'); if (live) { now = live; gain(live, p, s, put ? 'harm' : 'gold'); paint(); snap(); } return 'mark'; }
   else if (e.t === 'scout') { const s = e.yes ? '是熄灯客' : '不是熄灯客'; if (live) { now = live; gain(live, e.to, s, e.yes ? 'harm' : 'help'); } banner(`<span>${fc(e.to)}${nm(e.to)}</span><span>${e.yes ? '是' : '不是'}${mark('snuff')}${ROLES.snuff.n}</span>`); }
   else if (e.t === 'judge') { judging = e; reel = null; acts = []; f = open({src: p, c: {...e.c, k: e.k}, k: e.k, ts: [], tone: 'gold', head: `${who(p)} 要判定${kn(e.k)}`}); acts.push({f}); f.on = p; f.lanes.set(p, lane()); }
@@ -592,7 +594,7 @@ const turned = (e, resp) => e.all || e.kind !== e.c.k ? {tg: '当作' + (resp &&
 function node(n, last, own) { // own：这一行是谁的，写他自己的结果时不用再画头像
   const w = face(n.p, 'zw'), nw = n.id > last ? ' znw' : '', at = `data-n="${n.id}"`; if (n.no) return `<span class="znd zno${nw}" ${at}><span>${n.no}</span>${w}</span>`; if (n.pick) return `<span class="znd zpk${nw}" ${at}><strong>选</strong>${n.pick.length > 5 ? n.pick.slice(0, 4) + '…' : n.pick}${w}</span>`; if (n.hp) return `<span class="znd zhp ${n.hp[1]}${nw}${n.p === own ? ' zown' : ''}" ${at}><b>${n.hp[0]}</b>${n.p === own ? '' : face(n.p)}</span>`;
   const eq = n.eq || n.sk && KN[n.sk]; if (eq) return `<span class="znd zeq${wide4(n)}${nw}" ${at} data-k="${eq}">${ART.icon(eq)}${why(n)}<b>${KINDS[eq].n}</b>${w}</span>`; if (n.sk) { const s = SN[n.sk] || SN[n.sk.split('·')[0]]; return `<span class="znd zskn${nw}" ${at}${s ? ` data-s="${s}"` : ''} style="--f:${FAC[facOf(n.p)]}">${ART.portrait(hd(n.p).id)}<b>${n.sk}</b></span>`; }
-  const k = n.v || n.kind || n.c.k; return `<span class="znd ${KINDS[k].type}${n.v ? ' zvt' : ''}${wide4(n)}${n.drop ? ' zdp' : ''}${nw}" ${at} data-k="${k}">${n.v ? '' : `<span class="zs s${n.c.s}">${SUITS[n.c.s]}${CD.rank(n.c.h)}</span>`}${ART.icon(k)}${why(n)}<b>${n.x > 1 ? `弃 ${n.x} 张` : KINDS[k].n}</b>${w}</span>`;
+  const k = n.v || n.kind || n.c.k; return `<span class="znd ${KINDS[k].type}${n.v ? ' zvt' : ''}${wide4(n)}${n.drop ? ' zdp' : ''}${nw}" ${at} data-k="${k}">${n.v || n.c.ghost ? '' : `<span class="zs s${n.c.s}">${SUITS[n.c.s]}${CD.rank(n.c.h)}</span>`}${ART.icon(k)}${why(n)}<b>${n.x > 1 ? `弃 ${n.x} 张` : KINDS[k].n}</b>${w}</span>`;
 }
 const laneRes = (l, w) => l.res || (l.miss && !w ? ['躲开', 'gold'] : null) /* w：还在等人选，躲没躲开没定 */, asks = (st, p) => st.on === p && !!st.wait, wide = (st, p) => st.lanes.get(p).n.length + (asks(st, p) ? 1 + !!st.lanes.get(p).res : 0) > 1 /* 小格里放不下，要展开成一行 */, rez = (l, last, w) => { const r = laneRes(l, w); return r ? `<span class="zrz ${r[1]}${/张/.test(r[0]) ? ' ztx' : ''}${l.fresh > last ? ' znw' : ''}">${r[2] ? face(r[2]) : ''}${r[0]}</span>` : ''; };
 const waiting = st => `<span class="znd zwt"><span>${st.wait[1]}</span>${face(st.wait[0], 'zw')}</span>`, face2 = p => `<span class="ztg" data-i="${p.i}">${fc(p)}<em>${nm(p)}</em></span>`, harmful = /命中|输了|发作/;
@@ -842,7 +844,7 @@ function judges(el, p) {
   for (const [k, x] of old) if (!l.some(j => k === id(j.c) + j.k)) x.remove();
   for (const {c, k} of l) {
     let x = old.get(id(c) + k); if (!x) {
-      x = document.createElement('span'); x.className = 'jc'; Object.assign(x.dataset, {c: id(c) + k, k, j: p.i, f: SUITS[c.s] + CD.rank(c.h)}); x.innerHTML = ART.icon(k); z.append(x);
+      x = document.createElement('span'); x.className = 'jc'; Object.assign(x.dataset, {c: id(c) + k, k, j: p.i, f: c.ghost ? '' : SUITS[c.s] + CD.rank(c.h)}); x.innerHTML = ART.icon(k); z.append(x);
       const was = heldBy.get(id(c)), a = now && now.c === c && $('played').querySelector('.zsc>.card') || (was !== undefined && was !== p.i && seats[was]); if (a && !calm) { const r = box(a), b = box(x); x.animate([{transform: `translate(${r.left + r.width / 2 - b.left - b.width / 2}px,${r.top + r.height / 2 - b.top - b.height / 2}px) scale(2.2)`}, {transform: 'none'}], {duration: 460 * pace(), easing: 'cubic-bezier(.3,.7,.3,1)'}); }
     }
     heldBy.set(id(c), p.i); x.classList.toggle('now', !!cur && c === cur.c);

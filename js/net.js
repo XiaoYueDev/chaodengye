@@ -36,7 +36,8 @@ function diff(last, now) {
 /* ---------- 浏览器这边 ---------- */
 const CARD = CD.makeDeck(); let blank = -1;
 /* 编号到了 BANED 的，是「恶德」把牌堆里的【暖汤】换成的【毒菇】 */
-const bane = {}, card = id => CARD[id] || (CARD[id - CD.BANED] ? bane[id] ||= CD.baned(CARD[id - CD.BANED]) : 0) || {id: blank--, k: 'hit', s: 2, h: 1, hidden: true};
+/* 编号到了 GHOST 的，是视为使用、留在判定区的延时锦囊 */
+const bane = {}, card = id => id >= CD.GHOST ? CD.ghost(id) : CARD[id] || (CARD[id - CD.BANED] ? bane[id] ||= CD.baned(CARD[id - CD.BANED]) : 0) || {id: blank--, k: 'hit', s: 2, h: 1, hidden: true};
 function unpack(x, G) {
   if (!x || typeof x !== 'object') return x; if (Array.isArray(x)) return x.map(y => unpack(y, G));
   if (x.$c !== undefined) return card(x.$c); if (x.$h) return card(-1); if (x.$p !== undefined) return G.ps[x.$p];
