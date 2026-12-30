@@ -888,12 +888,75 @@ add('dinggou', '丁钩', '水巷钩手', '辅', '059', 4, '别动，钩住了。
         const r = await G.flip(p, '湮灭'); if (G.over) return; const i = r.s === c.s ? G.disc.indexOf(r) : -1; if (i >= 0) { G.disc.splice(i, 1); p.v.haul = r; } // 先拿在一边，免得中途洗回牌堆
         if (r.s === 3 && t.alive) { G.log(`${G.nm(p)}视为对${G.nm(t)}使用【突袭】`); await G.attack(p, [t], {far: true}); }
         else if (r.s === 2 && t.alive) { const l = G.others(p).filter(q => q !== t && !G.gag(q) && !G.lone(t, q)), q = await G.chooseTarget(p, `「湮灭」：判定为♠，让谁可以对${t.n}使用一张【突袭】？`, l, l => l.filter(q => G.att(p, q) <= -.8 && q.hand.length).sort((a, b) => b.hand.length - a.hand.length)[0] || l.slice().sort((a, b) => G.att(p, a) - G.att(p, b))[0], true);
-          if (q && !await G.spared(q, p, '湮灭')) { const h = await G.respond(q, `${p.n}的「湮灭」：对${t.n}使用一张【突袭】？`, x => G.isHit(q, x), l => { const o = l.filter(x => G.soft(q, t, x.nat) && lands(q, t, x)); return G.att(q, t) >= .8 && o.length ? G.cheap(q, o)[0] : null; }); if (h) { await G.sayHit(q, h); await G.use(q, h, [t], {as: 'hit', free: true, far: true}); } } }
+          if (q && !await G.spared(q, p, '湮灭')) { const h = await G.respond(q, `${p.n}的「湮灭」：对${t.n}使用一张【突袭】？`, x => G.isHit(q, x), l => { const o = l.filter(x => G.soft(q, t, x.nat) && lands(q, t, x)); return G.att(q, t) >= .8 && o.length ? G.cheap(q, o)[0] : null; }); if (h) { await G.sayHit(q, h); await G.use(q, h, [t], {as: 'hit', free: true, far: true}); } else await G.conjureHit(q, [t], `${p.n}的「湮灭」：对${t.n}使用一张【突袭】？`, {far: true}); } }
         const got = p.v.haul; if (!got && r.s < 2) await G.did(p, '没有效果'); if (got) { p.v.haul = null; if (p.alive) { G.give(p, got); G.log(`花色相同，${G.nm(p)}获得${G.cn(got)}`); await G.got(p, 1); } else G.disc.push(got); } },
       ai(G, p) { const c = dregs(G, p); return c && G.foes(p, any(G, p)).length && {score: 11}; }}},
   {id: 'verdict', n: '制裁', tag: '锁定技', d: '锁定技，你死亡时，你对所有与你距离1以内的角色各造成1点伤害。',
     async gone(G, p) { const l = G.alive().filter(t => G.dist(t, p) <= 1); if (!l.length) return; await G.skill(p, '制裁', '距离 1 以内的角色各受到 1 点伤害', l); for (const t of await G.hitBy(l, p, '制裁')) if (!G.over) await G.damage(t, 1, p); }}
 ]);
+
+/* 燕急「天翔」：所有手牌放到牌堆顶，换一张视为使用或打出的基本牌。p.v.ph.soar 记本阶段用没用过 */
+const canSoar = (G, p) => !p.v.ph?.soar && p.hand.length > 0 && !G.gag(p);
+const natOf = k => /^hit[FT]$/.test(k) ? k[3] : null, hitName = k => (natOf(k) ? CD.NAT[natOf(k)] : '') + '突袭', HITS = ['hit', 'hitF', 'hitT'], ANY = {nat: 'F', s: 0};
+const plusSoup = (G, p) => 1 + (G.has(p, 'dragoncry') && p.hp === 1 ? 1 : 0);
+/* 出牌阶段能视为使用哪些：[[牌的代号, 能选的目标, 最多几个]]。【突袭】照常占次数、算距离 */
+const soarKinds = (G, p) => { const o = [], sp = (p.t.hits || 0) < G.hitLimit(p) ? G.spec(p, null, 'hit') : null; if (sp?.list.length) o.push(...HITS.map(k => [k, sp.list, sp.max])); if (p.hp < p.max) o.push(['soup']); if (!p.t.edge) o.push(['edge']); return o; };
+/* 电脑：接下来轮到谁从牌堆摸牌 */
+const nextUp = (G, p) => G.cur?.alive && /^(start|judge)$/.test(G.ph) ? G.cur : G.others(G.cur?.alive ? G.cur : p)[0] || p;
+/* 电脑：牌怎么排，前面的在最上面。命中时先给目标一张不是闪身的差牌；姜酒后要翻三张，突袭放上面；其余看下一个摸牌的是谁 */
+function soarOrder(G, p, k) {
+  const l = G.cheap(p, p.hand), q = nextUp(G, p), out = q === p || G.att(p, q) <= -.8 ? l.slice().reverse() : l;
+  const first = k === 'hit' && p.hp <= 3 ? l.filter(c => c.k !== 'dodge' && c.k !== 'poison').slice(0, 1) : k === 'edge' && p.hp <= 2 ? l.filter(c => c.k === 'hit').slice(0, 3) : []; return [...first, ...out.filter(c => !first.includes(c))];
+}
+/* 电脑：放走这些手牌亏多少。超过手牌上限的反正要弃；下一个摸牌的是自己，最上面两张拿得回来 */
+const soarCost = (G, p, keep = 99) => p.hand.map(c => Math.max(0, G.val(p, c))).sort((a, b) => b - a).slice(0, keep).slice(nextUp(G, p) === p ? 2 : 0).reduce((a, x) => a + x, 0);
+/* 电脑：出牌阶段最划算的一种用法，返回 {k, ts, score} */
+function soarPlan(G, p) {
+  if (!canSoar(G, p)) return null; const o = soarKinds(G, p), has = k => o.some(x => x[0] === k), cost = soarCost(G, p, G.handLimit(p)), l = [], t = has('hit') ? prey(G, p, near(G, p), ANY)[0] : null, own = p.hand.filter(c => c.k === 'hit').length;
+  if (t) l.push([(p.hp <= 3 ? 9 : 6) + (t.hp + t.shield <= 1 ? 4 : 0) - cost, t.eq.a?.k === 'cape' || !G.soft(p, t, null) ? 'hitF' : 'hit', [t], 21]);
+  if (has('soup')) l.push([(p.hp === 1 ? 20 : 11) - cost, 'soup', [], 21]);
+  if (has('edge') && p.hp <= 2 && own && t) l.push([8 + Math.min(3, own) * 4 - cost, 'edge', [], 57]); /* 姜酒翻回自己的突袭，再打一张加伤的 */
+  const b = l.sort((a, b) => b[0] - a[0])[0]; return b && b[0] > 0 ? {k: b[1], ts: b[2], score: b[3]} : null;
+}
+/* 付代价：所有手牌按选好的顺序放到牌堆顶 */
+async function soar(G, p, k, how, ts) {
+  const l = p.hand.slice(), n = l.length, base = natOf(k) ? 'hit' : k, up = n > 1 ? await G.chooseCards(p, {title: `「天翔」：${n} 张手牌放到牌堆顶。想调整顺序就依次点，先点的在最上面，没点的按原来的顺序排在后面`, list: l, min: 1, max: n, opt: true, order: true, reorder: true, ai: () => soarOrder(G, p, base)}) : [], all = [...up, ...l.filter(c => !up.includes(c))];
+  (p.v.ph ||= {}).soar = 1; for (const c of all) await G.take(p, c, true); G.deck.push(...all.slice().reverse()); p.t.known = [...all, ...(p.t.known || [])]; /* 困难档电脑记得自己放了什么 */
+  await G.skill(p, '天翔', `${n} 张手牌放到牌堆顶，视为${how}【${natOf(k) ? hitName(k) : KINDS[base].n}】`, ts); await G.did(p, `${n} 张手牌放到牌堆顶`);
+}
+add('yanji', '燕急', '抢险队长', '战', '061', 4, '人还在里面，我去。', [
+  {id: 'soar', n: '天翔', tag: '主动', d: '每阶段限一次，你可以将所有手牌（至少一张）以任意顺序置于牌堆顶，视为使用或打出一张基本牌。',
+    act: {why: (G, p) => p.v.ph?.soar ? '本阶段已经用过' : !p.hand.length ? NOCARD : '现在没有能使用的基本牌', can: (G, p) => canSoar(G, p) && soarKinds(G, p).length > 0,
+      async run(G, p) {
+        const o = soarKinds(G, p), plan = soarPlan(G, p), k = await G.ask(p, {t: 'option', title: `「天翔」：把 ${p.hand.length} 张手牌放到牌堆顶，视为使用哪张基本牌？`, opts: o.map(([k]) => [k, natOf(k) ? hitName(k) : KINDS[k].n]), kinds: true, opt: true, none: null, ai: () => plan ? plan.k : null}); if (!k) return;
+        const [, list, max] = o.find(x => x[0] === k), ts = !list ? [p] : await G.chooseTargets(p, {title: `「天翔」：视为对谁使用【${hitName(k)}】？`, list, sole: true, min: 1, max, opt: true, ai: () => plan?.ts || []}); if (!ts.length) return;
+        await soar(G, p, k, '使用', list ? ts : []); if (!p.alive || G.over) return;
+        if (list) { p.t.hits = (p.t.hits || 0) + 1; await G.attack(p, ts, {conjured: true, ...(natOf(k) ? {nat: natOf(k)} : {})}); return; }
+        await G.all('seeVirtual', p, k); await G.ev('as', {p, k, use: true}); if (k === 'soup') await G.heal(p, plusSoup(G, p)); else p.t.edge = 1; await G.each(p, 'conjured', k); },
+      ai(G, p) { const x = soarPlan(G, p); return x && {score: x.score}; }},
+    /* 只剩一张手牌时，「天翔」不比打出【闪身】亏，还能扣对方一张 */
+    rather: (G, p, k, use) => use && p.hand.length === 1 && p.hp <= 4 && canSoar(G, p) && !!G.cur?.alive && G.cur !== p && G.cur.hand.length > 0,
+    async conjure(G, p, k, title, o) {
+      if (!canSoar(G, p)) return; const put = `「天翔」：把 ${p.hand.length} 张手牌放到牌堆顶，`, cost = soarCost(G, p), worth = p.hp <= 1 ? 99 : p.hp === 2 ? 20 : p.hp === 3 ? 13 : 9;
+      if (k === 'save') {
+        const own = o.to === p, v = own ? await G.ask(p, {t: 'option', title: `${title}。${put}视为使用哪张牌自救？`, opts: [['edge', KINDS.edge.n], ['soup', KINDS.soup.n]], kinds: true, opt: true, none: null, ai: () => 'edge'}) : await G.yes(p, `${title}。${put}视为对其使用【暖汤】？`, () => G.rescue(p, o.to) && (o.to.role === 'keeper' || cost <= 14)) ? 'soup' : null; if (!v) return;
+        await soar(G, p, v, '使用', own ? [] : [o.to]); return {k: v, n: v === 'soup' ? plusSoup(G, p) : 1}; }
+      if (k === 'hit' && o.use) {
+        const v = await G.ask(p, {t: 'option', title: `${title}${put}视为使用哪张牌？`, opts: HITS.map(k => [k, hitName(k)]), kinds: true, opt: true, none: null, ai: () => G.att(p, o.to) >= .8 && cost <= 9 && prey(G, p, [o.to], ANY).length ? 'hitF' : null}); if (!v) return;
+        await soar(G, p, v, '使用', [o.to]); return {k: 'hit', nat: natOf(v)}; }
+      if (!await G.yes(p, title.replace(/，打出【(闪身|突袭)】？$/, '。') + `${put}视为${o.use ? '使用' : '打出'}【${KINDS[k].n}】？`, () => (!o.ai || o.ai()) && cost <= worth + (o.use ? 4 : 0))) return;
+      await soar(G, p, k, o.use ? '使用' : '打出', []); return {k}; }},
+  {id: 'dragoncry', n: '龙鸣', tag: '锁定技', d: '锁定技，你以〖天翔〗使用的牌具有以下额外效果：\n体力值≤4：【闪身】结算结束后，将当前回合角色的一张手牌扣置于你的角色牌上。你的回合开始时，你获得以此法扣置的所有牌。\n体力值≤3：【突袭】指定目标后，目标角色摸一张牌并展示之，若不为【闪身】，其不能响应此【突袭】。\n体力值≤2：【姜酒】结算结束后，你亮出牌堆顶的三张牌，获得其中所有【突袭】，将其余牌置入弃牌堆。\n体力值＝1：【暖汤】回复值+1。',
+    async onAim(G, p, t, ts, plus, o) { if (!o?.conjured || p.hp > 3) return; await G.skill(p, '龙鸣', `${t.n}摸一张牌并展示`, [t]); const [c] = await G.draw(t, 1); if (!c || G.over) return; G.log(`${G.nm(t)}展示${G.cn(c)}`); await G.ev('show', {p: t, c}); if (c.k === 'dodge') return; plus.mute = true; await G.did(t, '不能响应', 'harm'); },
+    async conjured(G, p, k) {
+      if (!p.alive || G.over) return;
+      if (k === 'dodge' && p.hp <= 4) { const q = G.cur; if (!q?.alive || q.t.extra || !q.hand.length) return; /* 额外的出牌阶段不算谁的回合 */ await G.skill(p, '龙鸣', `扣下${q === p ? '自己' : q.n}的一张手牌`, [q]); if (q !== p && await G.spared(q, p, '龙鸣') || !q.hand.length) return;
+        const [c] = q === p ? await G.chooseCards(p, {title: '「龙鸣」：把哪张手牌扣在自己的角色牌上？回合开始时拿回来', list: p.hand, min: 1}) : [q.hand[G.R() * q.hand.length | 0]]; await G.take(q, c, true); (p.v.held ||= []).push(c); if (q !== p) await G.did(q, '被扣 1 张手牌', 'harm'); await G.did(p, '扣 1 张牌', 'help'); await G.ev('mark', {p}); }
+      if (k === 'edge' && p.hp <= 2 && G.need(3)) { const l = [G.top(), G.top(), G.top()], got = l.filter(c => c.k === 'hit'); await G.skill(p, '龙鸣', '亮出' + l.map(c => G.cn(c)).join('、')); for (const c of l) await G.ev('show', {p, c}); G.disc.push(...l.filter(c => !got.includes(c))); for (const c of got) G.give(p, c);
+        if (got.length) { G.log(`${G.nm(p)}获得${got.map(c => G.cn(c)).join('、')}`); await G.got(p, got.length); } else await G.did(p, '没有【突袭】'); } },
+    async turnStart(G, p) { const l = p.v.held; if (!l?.length) return; p.v.held = null; await G.skill(p, '龙鸣', `获得扣置的 ${l.length} 张牌`); for (const c of l) G.give(p, c); await G.got(p, l.length); await G.ev('mark', {p}); },
+    badge: p => p.v.held?.length ? ['龙鸣', p.v.held.length] : null, say: p => `「龙鸣」扣着的 ${p.v.held.length} 张牌：自己的回合开始时获得`, stash: p => ['龙鸣', p.v.held || [], false]}
+], {sex: 'f'});
 
 for (const id of ['axu', 'ali', 'xiaying', 'shenxian', 'luoqi', 'baidu', 'fangyuan', 'songxiao', 'ruanxiang', 'guting']) H[id].sex = 'f';
 for (const id in H) H[id].sex = H[id].sex || 'm';
@@ -902,7 +965,7 @@ for (const h of Object.values(H)) for (const s of h.skills) if (s.act?.hit) { co
 /* 限定技用没用过、使命技到哪一步：ready 未用，live 用了且还在生效，spent 用完；doing 进行中，won 成功，lost 失败。别的技能返回空 */
 CD.skillState = (G, p, k) => k.once ? k.live && k.live(G, p) ? 'live' : p.v[k.once] ? 'spent' : 'ready' : k.quest ? p.v[k.quest] || 'doing' : null;
 CD.HEROES = H; CD.HERO_IDS = Object.keys(H).sort((a, b) => H[a].no - H[b].no);
-CD.FIT = {jichi:{keeper:-7,guard:-6,snuff:-8,loner:-3},axu:{keeper:-4,guard:-2,snuff:0,loner:0},lugeng:{keeper:-2,guard:0,snuff:0,loner:-1},bixiang:{keeper:-2,guard:1,snuff:0,loner:3},ancheng:{keeper:-1,guard:10,snuff:6,loner:-2},tiange:{keeper:-11,guard:-6,snuff:-2,loner:-3},shenxian:{keeper:2,guard:1,snuff:3,loner:-3},yinxuan:{keeper:6,guard:-3,snuff:-3,loner:-2},ali:{keeper:-5,guard:-5,snuff:-5,loner:-2},jiazhen:{keeper:6,guard:-1,snuff:2,loner:1},fangyuan:{keeper:7,guard:-4,snuff:0,loner:0},wuqiao:{keeper:-10,guard:-6,snuff:-6,loner:-2},ronghui:{keeper:19,guard:3,snuff:7,loner:2},jiugao:{keeper:-2,guard:7,snuff:6,loner:0},yanguan:{keeper:5,guard:8,snuff:9,loner:2},ouhe:{keeper:-13,guard:3,snuff:1,loner:-3},luoqi:{keeper:-7,guard:-3,snuff:-3,loner:-3},songxiao:{keeper:6,guard:6,snuff:3,loner:5},ruanxiang:{keeper:-14,guard:-6,snuff:-8,loner:-2},lupiao:{keeper:12,guard:4,snuff:0,loner:0},xiaying:{keeper:0,guard:-1,snuff:2,loner:0},daiduo:{keeper:0,guard:-2,snuff:-1,loner:-2},zhaisheng:{keeper:-6,guard:-3,snuff:-5,loner:-2},cuidou:{keeper:-13,guard:-3,snuff:-3,loner:-3},jitong:{keeper:11,guard:-1,snuff:2,loner:1},guying:{keeper:-4,guard:12,snuff:8,loner:-1},wenbo:{keeper:-6,guard:-2,snuff:-3,loner:-1},sufu:{keeper:26,guard:13,snuff:9,loner:13},gugu:{keeper:-7,guard:-6,snuff:-2,loner:0},guting:{keeper:-2,guard:7,snuff:2,loner:-2},keyuan:{keeper:-8,guard:-2,snuff:-2,loner:-1},feizhan:{keeper:-4,guard:2,snuff:-3,loner:0},baidu:{keeper:4,guard:3,snuff:0,loner:2},wutie:{keeper:1,guard:-6,snuff:-5,loner:0},shigong:{keeper:6,guard:-2,snuff:-2,loner:1},leidatong:{keeper:-2,guard:-4,snuff:2,loner:-1},niudun:{keeper:0,guard:-3,snuff:0,loner:-4},yindi:{keeper:-10,guard:-5,snuff:-6,loner:-2},yuexian:{keeper:0,guard:0,snuff:-1,loner:4},miniang:{keeper:-9,guard:-6,snuff:-3,loner:-3},dengyidao:{keeper:8,guard:5,snuff:8,loner:5},lanshuai:{keeper:18,guard:5,snuff:6,loner:11},wuyang:{keeper:12,guard:4,snuff:4,loner:4},houyuan:{keeper:-7,guard:-8,snuff:-8,loner:-4},dinggou:{keeper:-9,guard:-4,snuff:-5,loner:-3},fuzai:{keeper:13,guard:5,snuff:8,loner:3}};
+CD.FIT = {jichi:{keeper:-10,guard:-7,snuff:-8,loner:-4},axu:{keeper:-5,guard:-2,snuff:-3,loner:-2},lugeng:{keeper:-3,guard:1,snuff:-1,loner:-2},bixiang:{keeper:-1,guard:1,snuff:0,loner:1},ancheng:{keeper:3,guard:9,snuff:5,loner:-1},tiange:{keeper:-11,guard:-5,snuff:-2,loner:-4},shenxian:{keeper:4,guard:1,snuff:4,loner:-3},yinxuan:{keeper:5,guard:-3,snuff:-3,loner:-2},ali:{keeper:-4,guard:-5,snuff:-6,loner:-1},jiazhen:{keeper:1,guard:0,snuff:2,loner:-2},fangyuan:{keeper:3,guard:-2,snuff:1,loner:-2},wuqiao:{keeper:-10,guard:-8,snuff:-8,loner:-2},ronghui:{keeper:21,guard:0,snuff:7,loner:1},jiugao:{keeper:-1,guard:6,snuff:5,loner:0},yanguan:{keeper:7,guard:8,snuff:5,loner:0},ouhe:{keeper:-13,guard:4,snuff:2,loner:-2},luoqi:{keeper:-6,guard:-5,snuff:-2,loner:-3},songxiao:{keeper:7,guard:6,snuff:3,loner:6},ruanxiang:{keeper:-13,guard:-7,snuff:-9,loner:-1},lupiao:{keeper:12,guard:4,snuff:1,loner:2},xiaying:{keeper:-4,guard:2,snuff:2,loner:0},daiduo:{keeper:0,guard:-5,snuff:0,loner:-1},zhaisheng:{keeper:-8,guard:-2,snuff:-4,loner:-1},cuidou:{keeper:-14,guard:-3,snuff:-3,loner:-3},jitong:{keeper:11,guard:-1,snuff:1,loner:1},guying:{keeper:1,guard:12,snuff:8,loner:-1},wenbo:{keeper:-5,guard:-3,snuff:-4,loner:0},sufu:{keeper:28,guard:13,snuff:8,loner:11},gugu:{keeper:-7,guard:-7,snuff:-1,loner:1},guting:{keeper:-2,guard:7,snuff:1,loner:0},keyuan:{keeper:-6,guard:-1,snuff:-3,loner:-1},feizhan:{keeper:-4,guard:2,snuff:-2,loner:2},baidu:{keeper:5,guard:5,snuff:1,loner:2},wutie:{keeper:1,guard:-4,snuff:-6,loner:-1},shigong:{keeper:8,guard:0,snuff:-1,loner:1},leidatong:{keeper:-1,guard:-6,snuff:2,loner:-1},niudun:{keeper:0,guard:-5,snuff:1,loner:-3},yindi:{keeper:-11,guard:-5,snuff:-6,loner:-3},yuexian:{keeper:2,guard:0,snuff:0,loner:5},miniang:{keeper:-12,guard:-1,snuff:-3,loner:-2},dengyidao:{keeper:11,guard:5,snuff:6,loner:4},lanshuai:{keeper:17,guard:9,snuff:7,loner:12},wuyang:{keeper:7,guard:4,snuff:7,loner:3},houyuan:{keeper:-7,guard:-10,snuff:-8,loner:-4},dinggou:{keeper:-12,guard:-5,snuff:-3,loner:-4},fuzai:{keeper:12,guard:3,snuff:6,loner:2},yanji:{keeper:10,guard:0,snuff:1,loner:1}};
 CD.FAC = {法: '#3a72d8', 刺: '#8a4fd6', 战: '#c8432a', 射: '#c98a14', 辅: '#23936a', 坦: '#64727c'};
 if (typeof module !== 'undefined') module.exports = CD;
 })(typeof window !== 'undefined' ? window : globalThis);
