@@ -539,7 +539,7 @@ class Game {
     for (const t of ts.slice()) if (on(t)) { await this.each(t, 'aimed', src); if (t !== src && on(t)) await this.each(t, 'marked', src, 'hit'); }
     for (const t of ts) {
       if (this.over || !src.alive) break; if (!t.alive) continue;
-      await this.ev('at', {p: t}); const plus = mod.get(t), pow = dmg + plus.dmg, mute = src.t.charm === t || plus.mute; if (src.t.charm === t) src.t.charm = null;
+      await this.ev('at', {p: t, k: 'hit', by: o.tag || o.by || src}); const plus = mod.get(t), pow = dmg + plus.dmg, mute = src.t.charm === t || plus.mute; if (src.t.charm === t) src.t.charm = null;
       if (o.cards?.length && ts.length === 1 && await this.anyA(t, 'void', src, 'hit')) { res.push(false); continue; }
       if (this.any(t, 'immune', src, nat)) { const s = t.sk.find(s => s.immune?.(this, t, src, nat)); await this.note(t, s.n, '普通【突袭】无效'); this.log(`${nat ? '' : '普通'}【突袭】对${this.nm(t)}无效`); await this.ev('block', {p: t}); res.push(false); continue; }
       const pierce = w() === 'blade' || plus.pierce, arm = pierce ? null : t.eq.a?.k;
@@ -595,7 +595,7 @@ class Game {
     let pool = null; if (k === 'market') { const n = this.alive().length; if (!this.need(n)) return; pool = Array.from({length: n}, () => this.top()); this.log('【开市】亮出 ' + pool.map(x => this.cn(x)).join('、')); await this.ev('pool', {p, cs: pool.slice()}); }
     const poll = ts.length > 1 ? {} : null;
     for (const t of ts) {
-      if (this.over || (!p.alive && !pool)) break; if (!t.alive) continue; await this.ev('at', {p: t});
+      if (this.over || (!p.alive && !pool)) break; if (!t.alive) continue; await this.ev('at', {p: t, k, by: p}); // by：谁选的这个目标
       if ((k === 'tide' || k === 'din') && t.eq.a?.k === 'cape') { this.log(`${this.nm(t)}的【蓑衣】令【${CD.KINDS[k].n}】无效`); await this.ev('block', {p: t, k: 'cape'}); continue; }
       if (bad && ts.length === 1 && k !== 'cable' && t !== p) this.harm(p, t, /snatch|toss/.test(k) && t.judge.some(j => jk(j) !== 'storm') ? 0 : .7);
       if (ts.length === 1 && t !== p && await this.anyA(t, 'void', p, k)) continue;

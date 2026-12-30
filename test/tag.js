@@ -1,0 +1,24 @@
+// 自动标记：攻击掌灯人或对其造成伤害的人，头像上的“？”改成“熄”。需要 playwright。node test/tag.js [截图目录]。电脑和手机尺寸各跑一遍
+const {chromium} = require('playwright'), path = require('path'), fs = require('fs'), root = path.resolve(__dirname, '..'), dir = process.argv[2]; const TY = {html: 'text/html', css: 'text/css', js: 'text/javascript', webp: 'image/webp', woff2: 'font/woff2'};
+const web = require('http').createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, {'content-type': TY[f.split('.').pop()] || 'text/plain'}); r.end(b); }); }).listen(0);
+let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '通过' : '失败', n, v ? '' : JSON.stringify(x)); };
+(async () => {
+  const br = await chromium.launch();
+  for (const [w, h] of [[320, 568], [360, 640], [390, 664], [821, 700], [1024, 768], [1240, 720], [1440, 900]]) {
+    const mob = w < 821, pg = await br.newPage({viewport: {width: w, height: h}, hasTouch: mob, isMobile: mob, deviceScaleFactor: mob ? 2 : 1}), errs = [], T = n => `[${w}] ${n}`; pg.on('pageerror', e => errs.push(e.message)); pg.setDefaultTimeout(20000);
+    const shot = n => dir && pg.screenshot({path: `${dir}/${w}-${n}.png`});
+    await pg.goto(`http://localhost:${web.address().port}/`); await pg.click('#btnPick'); await pg.click('#goo'); await pg.click('#heroInfo .go'); await pg.waitForSelector('#seats .seat');
+    /* 停住这一局，自己当护灯使，1 号当掌灯人，其余都没亮身份；事件由测试来发 */
+    await pg.evaluate(() => { const G = window.__G; G.ps.forEach((p, i) => { p.role = i === 1 ? 'keeper' : i ? 'snuff' : 'guard'; p.shown = i === 1; p.m = {}; }); const ev = G.io.ev; G.io.ev = () => new Promise(() => {}); window.__ev = (t, by, o = {}) => { G.ps.forEach((p, i) => { p.shown = i === 1; }); /* 停住前可能正好有人发动明察 */ ev({t, p: G.ps[1], ...(t === 'dmg' ? {src: G.ps[by], n: 1, ab: 0} : {by: G.ps[by], k: 'hit'}), ...o}); window.dispatchEvent(new Event('resize')); }; });
+    const ev = (...a) => pg.evaluate(a => window.__ev(...a), a), at = i => pg.evaluate(i => document.querySelector(`.role[data-r="${i}"]`).textContent.trim(), i), tap = i => pg.evaluate(i => document.querySelector(`.role[data-r="${i}"]`).click(), i);
+    await ev('at', 2); ok(T('突袭掌灯人就标“熄”'), await at(2) === '熄', await at(2)); await tap(2); await tap(2); await tap(2); ok(T('可以改回“？”'), await at(2) === '?', await at(2)); await ev('dmg', 2); ok(T('改回以后不再自动标'), await at(2) === '?');
+    await ev('at', 3, {k: 'toss'}); await ev('at', 3, {k: 'tide'}); await ev('dmg', 3, {lose: true}); ok(T('掀摊、没受伤的涨潮、失去体力都不标'), await at(3) === '?'); await ev('dmg', 3); ok(T('造成伤害就标'), await at(3) === '熄');
+    await tap(4); await tap(4); const g = await at(4); await ev('dmg', 4); ok(T('自己标过的不动'), g !== '?' && g !== '熄' && await at(4) === g, g);
+    await pg.evaluate(() => { window.__G.ps[5].m.safe = 1; }); await ev('at', 5); await ev('dmg', 5); ok(T('明察查出不是熄灯客的不标'), await at(5) === '?');
+    if (mob) { await pg.evaluate(() => document.getElementById('modal').hidden || document.getElementById('modal').click()); await pg.click('#btnMore'); await pg.click('.tgr [data-v=""]'); await pg.waitForTimeout(400); await shot('menu'); ok(T('菜单里的字没有溢出'), await pg.evaluate(() => { const s = document.getElementById('sheet'); return s.scrollWidth <= s.clientWidth + 1 && [...document.querySelectorAll('.tgr b,.tgr button')].every(e => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1); })); }
+    else { await pg.evaluate(() => { const G = window.__G; G.cur = G.ps[1]; G.ph = 'play'; G.round = 12; window.dispatchEvent(new Event('resize')); }); await pg.waitForTimeout(500); ok(T('顶栏不重叠、不出界'), await pg.evaluate(() => { const l = [...document.querySelectorAll('.bar>button,#clock,#phase')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect()); return l.every((a, i) => a.right <= innerWidth && l.every((b, j) => i === j || a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)); }), await pg.evaluate(() => [...document.querySelectorAll('.bar>button,#clock,#phase')].map(e => [e.id, Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().right)]))); await pg.click('#btnTag'); await pg.hover('#btnTag'); await pg.waitForTimeout(900); await shot('bar'); ok(T('悬停有说明'), /自动标记/.test(await pg.innerText('#tip'))); }
+    await ev('dmg', 6); ok(T('关掉后不标'), await at(6) === '?'); ok(T('开关记在本机'), await pg.evaluate(() => JSON.parse(localStorage.getItem('cdy-opt')).tag === false));
+    if (mob) await pg.click('.tgr [data-v="1"]'); else await pg.click('#btnTag'); await ev('dmg', 6); ok(T('再打开又能标'), await at(6) === '熄'); ok(T('没有报错'), !errs.length, errs); await pg.close();
+  }
+  console.log(bad ? `有 ${bad} 项没过` : '全部通过'); await br.close(); process.exit(bad ? 1 : 0);
+})();
