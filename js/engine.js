@@ -115,6 +115,10 @@ const SCOUT = CD.SCOUT = {id: 'scout', n: '明察', tag: '触发', d: '开局时
     await G.skill(p, '明察', '', [t]); const yes = t.role === 'snuff'; if (yes) t.shown = true; else t.m.safe = 1;
     G.log(`${G.nm(t)}${yes ? '是' : '不是'}熄灯客`); await G.ev('scout', {p, to: t, yes});
   }};
+/* 现在有效的防具的代号，没有装备或「日蚀」令其失效时为空 */
+CD.armor = p => p.eq.a && !(p.m.gnaw?.length >= 2) ? p.eq.a.k : null;
+/* 不会被“非锁定技失效”影响的技能。觉醒技按官方规则也算锁定技；「忘忧牌」是别人放上来的牌的效果 */
+CD.fixed = s => /^(锁定技|觉醒技|状态)$/.test(s.tag) || /^锁定技/.test(s.d);
 /* 现在是什么势力。技能会改势力的角色记在 p.v.fac 里，别人就是牌面上的职业 */
 CD.facOf = p => p.v.fac || p.h.fac;
 /* 隐匿：登场前用这张空白的脸顶着，没有技能，体力不公开。真身记在 p.veil 里 */
@@ -214,11 +218,14 @@ class Game {
   }
 
   /* ---------- 技能钩子 ---------- */
-  async each(p, h, ...a) { for (const s of p.sk.slice()) if (s[h] && p.sk.includes(s) && !this.over) await s[h](this, p, ...a); }
+  /* 「日蚀」：身上的“噬”满三张，锁定技、觉醒技以外的技能失效。失效前已经生效的部分照常走完：技能里用 keep 列出这种钩子（到期清掉、到时归还） */
+  gnawed(p) { return p.m.gnaw?.length || 0; }
+  works(p, s, h) { return this.gnawed(p) < 3 || CD.fixed(s) || !!h && !!s.keep?.includes(h); }
+  async each(p, h, ...a) { for (const s of p.sk.slice()) if (s[h] && p.sk.includes(s) && this.works(p, s, h) && !this.over) await s[h](this, p, ...a); }
   async all(h, ...a) { for (const p of this.order(this.cur || this.ps[0])) if (p.alive) await this.each(p, h, ...a); }
-  async anyA(p, h, ...a) { for (const s of p.sk.slice()) if (s[h]) { const x = await s[h](this, p, ...a); if (x) return x; } return null; }
-  any(p, h, ...a) { for (const s of p.sk) if (s[h]) { const x = s[h](this, p, ...a); if (x) return x; } return null; }
-  sum(p, h, ...a) { let r = 0; for (const s of p.sk) if (s[h]) r += s[h](this, p, ...a) || 0; return r; }
+  async anyA(p, h, ...a) { for (const s of p.sk.slice()) if (s[h] && this.works(p, s, h)) { const x = await s[h](this, p, ...a); if (x) return x; } return null; }
+  any(p, h, ...a) { for (const s of p.sk) if (s[h] && this.works(p, s, h)) { const x = s[h](this, p, ...a); if (x) return x; } return null; }
+  sum(p, h, ...a) { let r = 0; for (const s of p.sk) if (s[h] && this.works(p, s, h)) r += s[h](this, p, ...a) || 0; return r; }
   has(p, id) { return p.sk.some(s => s.id === id); }
   async skill(p, n, txt, ts) { this.log(`${this.nm(p)}发动「${n}」${txt ? '：' + txt : ''}`, 'sk', {p: p.i, sk: n, to: (ts || []).map(t => t.i)}); await this.ev('skill', {p, n, txt: txt || '', ts: ts || []}); }
   /* 自己起作用、不用问也不记一条“发动”的技能（锁定技、放牌、加标记）：只让台面显示一下。c 是相关的牌 */
@@ -241,7 +248,7 @@ class Game {
   neighbours(p) { const o = this.others(p); return o.length ? [...new Set([o[0], o[o.length - 1]])] : []; }
   dist(a, b) {
     if (a.via) a = a.via; /* 「秘操」：从别人那里起算 */ const seat = a.t.seat || b.t.seat; /* 「霜叶」：以别人的座次计算 */ if (a === b) return 0; if (this.any(a, 'flat', b)) return 1; /* 距离“视为 1”，别的加减都不管用 */ let d; if (seat || !a.alive || !b.alive) d = this.gap((a.t.seat || a).i, (b.t.seat || b).i); else { const al = this.alive(); d = Math.abs(al.indexOf(a) - al.indexOf(b)); d = Math.min(d, al.length - d); }
-    if (a.eq.m) d--; if (b.eq.p) d++; if (b.m.tideCards?.length && b.m.tideBy.alive && a !== b.m.tideBy && b !== b.m.tideBy) d++; /* 「宿命」 */
+    if (a.eq.m) d--; if (b.eq.p) d++; if (b.m.tideCards?.length && b.m.tideBy.alive && this.gnawed(b.m.tideBy) < 3 && a !== b.m.tideBy && b !== b.m.tideBy) d++; /* 「宿命」 */
     return Math.max(1, d + this.sum(b, 'far', a) - this.sum(a, 'near', b));
   }
   /* 从座位 i 到座位 j 隔几个活着的人，j 本身算一个。座位上的人出局了也能算 */
@@ -255,7 +262,7 @@ class Game {
   /* 拿掉一张“械”，它占着的装备栏随之恢复 */
   unmech(p, c) { const x = this.mech(p).find(x => x.c === c); if (!x) return null; p.m.mech = p.m.mech.filter(y => y !== x); if (CD.SLOTS[x.at]) delete p.ban[x.at]; return c; }
   /* 翻面时不能成为【突袭】或锦囊牌唯一目标的角色（技能里写了 lone: true） */
-  lone(t, src, k) { return t.stun && t.sk.some(s => s.lone) || !!src && this.barred(t, src, k); } // 写了 src，就连“不能成为 src 使用牌的目标”一起看
+  lone(t, src, k) { return t.stun && t.sk.some(s => s.lone && this.works(t, s)) || !!src && this.barred(t, src, k); } // 写了 src，就连“不能成为 src 使用牌的目标”一起看
   sole(ts) { return ts.length === 1 && this.lone(ts[0]); }
   /* t 现在不能成为 src 使用的牌的目标（技能里写了 shut），k 是哪种牌，不写就是突袭。只管牌，技能仍能选 t */
   barred(t, src, k = 'hit') { return t !== src && !!this.any(t, 'shut', src, k); }
@@ -286,7 +293,7 @@ class Game {
   /* 把牌拿离角色，不进弃牌堆。hide 为真表示扣着拿走（被人拿去、扣置），【毒菇】不发作 */
   async take(p, c, hide) {
     const i = p.hand.indexOf(c); if (i >= 0) { p.hand.splice(i, 1); if (c.k === 'poison' && !hide) await this.bane(p, [c]); return c; }
-    for (const s in p.eq) if (p.eq[s] === c) { p.eq[s] = null; if (p.alive) { if (c.k === 'robe') await this.heal(p, 1); await this.each(p, 'lostEq', c, s); } return c; }
+    for (const s in p.eq) if (p.eq[s] === c) { p.eq[s] = null; if (p.alive) { if (c.k === 'robe' && this.gnawed(p) < 2) await this.heal(p, 1); await this.each(p, 'lostEq', c, s); } return c; }
     const j = p.judge.findIndex(j => j.c === c); if (j >= 0) { p.judge.splice(j, 1); return c; }
     return null;
   }
@@ -325,7 +332,7 @@ class Game {
     if (!t.alive || this.over || n <= 0) return 0;
     if (src && src !== t) this.harm(src, t, .6);
     if (src) { const q = src.m.roar; if (q) { src.m.roar = null; n--; this.log(`「咆哮」令${this.nm(src)}造成的伤害 -1`); if (q.alive) await this.each(q, 'roared', src, t); if (n <= 0) { await this.ev('block', {p: t}); return 0; } } }
-    if (!o.pierce) { if (o.nat === 'F' && t.eq.a?.k === 'cape') n++; if (n > 1 && t.eq.a?.k === 'robe') { n = 1; this.log(`${this.nm(t)}的【暖袍】把伤害减到 1 点`); } }
+    if (!o.pierce) { if (o.nat === 'F' && CD.armor(t) === 'cape') n++; if (n > 1 && CD.armor(t) === 'robe') { n = 1; this.log(`${this.nm(t)}的【暖袍】把伤害减到 1 点`); } }
     const sf = await this.anyA(t, 'soften', n, src); if (sf) { n -= sf; if (n <= 0) { await this.ev('block', {p: t}); await this.each(t, 'softened'); return 0; } }
     /* 旁人（和自己）替 t 减伤：o.kind 是造成伤害的牌的代号，技能造成的伤害没有 */
     for (const q of this.order(this.cur?.alive ? this.cur : t)) if (q.alive && t.alive && n > 0) { const k = await this.anyA(q, 'seeHurt', t, n, src, o); if (k) { n -= k; if (n <= 0) { await this.ev('block', {p: t}); return 0; } } }
@@ -339,7 +346,7 @@ class Game {
     if (t.hp <= 0) await this.dying(t, src);
     if (this.over) return n;
     if (src?.alive && src !== t) await this.each(src, 'onDeal', t, n);
-    if (t.alive) { await this.each(t, 'onDamaged', n, src); await this.all('seeDamage', t, src, n); }
+    if (t.alive) { await this.each(t, 'onDamaged', n, src, o); await this.all('seeDamage', t, src, n); }
     if (link && !o.chain) for (const q of this.order(this.cur || t)) if (q !== t && q.alive && q.link && !this.over) { this.log(`伤害沿【连缆】传到${this.nm(q)}`); await this.damage(q, n, src, {nat: o.nat, chain: true, via: t, kind: o.kind}); }
     return n;
   }
@@ -356,12 +363,12 @@ class Game {
   /* 翻面，两个方向都算 */
   async turnOver(p, say) { p.stun = !p.stun; this.log(`${this.nm(p)}${say || (p.stun ? '翻面' : '翻回正面')}`); await this.ev('mark', {p, over: p.stun}); if (p.alive) await this.each(p, 'turned'); }
   /* t 成为 src 的牌（写代号）或技能（写技能名）的目标时，能不能把自己从目标里去掉。far 为真表示这张牌选 t 时没有距离限制 */
-  async spared(t, src, what, far) {
+  async spared(t, src, what, far, cs) { // cs：这次用的是哪几张实体牌，视为使用的没有
     if (!t.alive || this.over) return false;
     /* 自己以自己为目标时，只问写了 own 的技能 */
-    for (const s of t.sk.slice()) if (s.evade && (t !== src || s.own) && t.sk.includes(s) && await s.evade(this, t, src, what, !!far)) return true;
+    for (const s of t.sk.slice()) if (s.evade && (t !== src || s.own) && t.sk.includes(s) && this.works(t, s, 'evade') && await s.evade(this, t, src, what, !!far, cs)) return true;
     /* 旁人的技能也能替 t 取消 */
-    for (const q of this.order(this.cur?.alive ? this.cur : src)) if (q !== t && q.alive && t.alive && !this.over && await this.anyA(q, 'seeAim', t, src, what)) return true;
+    for (const q of this.order(this.cur?.alive ? this.cur : src)) if (q !== t && q.alive && t.alive && !this.over && await this.anyA(q, 'seeAim', t, src, what, cs)) return true;
     return !t.alive;
   }
   /* 技能波及一群人时，逐个问过，返回没有取消的那些 */
@@ -466,7 +473,7 @@ class Game {
     const all = this.others(p), o = all.filter(t => this.can(p, t)); if (all.length && !o.length) return '本回合不能对其他人用牌';
     return (o.length < all.length ? '你能选的人里，' : '') + ({hit: '没有人在你的攻击范围内', snatch: '距离 1 以内没有人有牌可拿', toss: '没有人有牌可弃', blaze: '没有人有手牌', borrow: o.some(t => t.eq.w) ? '装备了武器的人都打不到别人' : '没有人装备武器', fog: '每个人的判定区里都有【困雾】', famine: o.some(t => this.dist(p, t) <= 1) ? '距离 1 以内的人都有【断炊】了' : '距离 1 以内没有人', lantern: '没有人受伤', salve: '没有人受伤'}[k] || '没有可以选的目标');
   }
-  whySkill(p, s) { return s.fac && CD.facOf(p) !== s.fac ? `要在${s.fac}势力时才生效，你现在是${CD.facOf(p)}势力` : !s.act ? '条件满足时会自动发动，或者来问你' : s.act.targets && s.act.can?.(this, p) && !this.hasTarget(p, s) ? '现在没有可以选的人' : s.act.why ? s.act.why(this, p) : '现在还不满足发动条件'; }
+  whySkill(p, s) { return !this.works(p, s) ? '身上有 3 张“噬”，锁定技以外的技能失效' : s.fac && CD.facOf(p) !== s.fac ? `要在${s.fac}势力时才生效，你现在是${CD.facOf(p)}势力` : !s.act ? '条件满足时会自动发动，或者来问你' : s.act.targets && s.act.can?.(this, p) && !this.hasTarget(p, s) ? '现在没有可以选的人' : s.act.why ? s.act.why(this, p) : '现在还不满足发动条件'; }
   /* 把几张手牌合成一张锦囊牌用。返回这张牌有没有造成过伤害 */
   async merge(p, cs, k, ts, by) { const o = {as: k, by, all: cs.length > 1 ? cs : null}; await this.use(p, cs[0], ts, o); return !!o.hurt; }
   /* o.all：几张牌合成这一张，c 是其中第一张。结算后 o.hurt 为真表示这张锦囊造成过伤害 */
@@ -500,7 +507,7 @@ class Game {
   /* 需要【闪身】时：先问铜镜甲，再问手牌 */
   async needDodge(t, title, pierce, resp = true) {
     if (this.gag(t)) { await this.ev('none', {p: t, k: 'dodge', mute: true}); return false; }
-    if (t.eq.a?.k === 'mirror' && !pierce && await this.yes(t, title.replace('打出【闪身】？', '用【铜镜甲】判定？'), () => true)) { const f = await this.flip(t, '铜镜甲'); if (this.over) return true; await this.ev('verdict', {p: t, ok: red(f)}); if (red(f)) { this.log(`${this.nm(t)}视为打出【闪身】`); await this.ev('as', {p: t, k: 'dodge'}); await this.ev('miss', {p: t}); return true; } }
+    if (CD.armor(t) === 'mirror' && !pierce && await this.yes(t, title.replace('打出【闪身】？', '用【铜镜甲】判定？'), () => true)) { const f = await this.flip(t, '铜镜甲'); if (this.over) return true; await this.ev('verdict', {p: t, ok: red(f)}); if (red(f)) { this.log(`${this.nm(t)}视为打出【闪身】`); await this.ev('as', {p: t, k: 'dodge'}); await this.ev('miss', {p: t}); return true; } }
     const c = await this.respond(t, title, c => this.kind(t, c) === 'dodge', l => this.any(t, 'rather', 'dodge', resp === 'use') ? null : this.cheap(t, l)[0]);
     if (!c) {
       if (!await this.anyA(t, 'conjure', 'dodge', title, {use: resp === 'use'})) { await this.ev('none', {p: t, k: 'dodge'}); return false; } if (this.over) return true;
@@ -527,22 +534,22 @@ class Game {
     ts = o.ts = ts.filter(t => !this.barred(t, src)); if (!ts.length) return []; // onHitUse 里可以往 ts 加目标
     if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return []; }
     const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
-    for (const s of src.sk.slice()) if (s.onHitUse) dmg += await s.onHitUse(this, src, ts, all) || 0;
+    for (const s of src.sk.slice()) if (s.onHitUse && this.works(src, s, 'onHitUse')) dmg += await s.onHitUse(this, src, ts, all) || 0;
     let nat = o.nat !== undefined ? o.nat : o.cards?.length === 1 ? o.cards[0].nat : null; if (!nat && o.nat === undefined && await this.fanned(src)) nat = 'F'; // 实体牌在使用之前已经问过，o.nat 有值
     const col = o.cards?.length ? (o.cards.every(red) ? 'red' : o.cards.every(c => !red(c)) ? 'black' : null) : null;
     /* 对每个目标各记一份：dmg 加伤，mute 不可被响应，pierce 无视防具，lock 不可被取消 */
     const mod = new Map(ts.map(t => [t, {dmg: 0, mute: all.mute, pierce: all.pierce, lock: false}])), on = t => src.alive && t.alive && !this.over;
     for (const t of ts.slice()) if (on(t)) await this.each(src, 'aiming', t, ts, mod.get(t));
-    for (const t of ts.slice()) if (on(t) && !mod.get(t).lock && await this.spared(t, src, 'hit', o.far === true || src.t.far || all.far.includes(t))) ts.splice(ts.indexOf(t), 1);
-    if (o.used && ts.length === 1 && on(ts[0])) for (const t of await this.extra(src, 'hit', o.cards[0], ts)) { mod.set(t, {dmg: 0, mute: all.mute, pierce: all.pierce, lock: false}); ts.push(t); await this.each(src, 'aiming', t, ts, mod.get(t)); if (on(t) && !mod.get(t).lock && await this.spared(t, src, 'hit', o.far === true || src.t.far)) ts.splice(ts.indexOf(t), 1); }
+    for (const t of ts.slice()) if (on(t) && !mod.get(t).lock && await this.spared(t, src, 'hit', o.far === true || src.t.far || all.far.includes(t), o.cards)) ts.splice(ts.indexOf(t), 1);
+    if (o.used && ts.length === 1 && on(ts[0])) for (const t of await this.extra(src, 'hit', o.cards[0], ts)) { mod.set(t, {dmg: 0, mute: all.mute, pierce: all.pierce, lock: false}); ts.push(t); await this.each(src, 'aiming', t, ts, mod.get(t)); if (on(t) && !mod.get(t).lock && await this.spared(t, src, 'hit', o.far === true || src.t.far, o.cards)) ts.splice(ts.indexOf(t), 1); }
     for (const t of ts.slice()) if (on(t)) { this.harm(o.tag || o.by || src, t, 1); /* tag、by：替人指定目标的那一位 */ await this.each(src, 'onAim', t, ts, mod.get(t), o); if (on(t) && w() === 'twin' && (src.sex !== t.sex || this.any(src, 'allSex') || this.any(t, 'allSex'))) await this.twinAsk(src, t); }
     for (const t of ts.slice()) if (on(t)) { await this.each(t, 'aimed', src); if (t !== src && on(t)) await this.each(t, 'marked', src, 'hit'); }
     for (const t of ts) {
       if (this.over || !src.alive) break; if (!t.alive) continue;
-      await this.ev('at', {p: t, k: 'hit', by: o.tag || o.by || src}); const plus = mod.get(t), pow = dmg + plus.dmg, mute = src.t.charm === t || plus.mute; if (src.t.charm === t) src.t.charm = null;
+      await this.ev('at', {p: t, k: 'hit', by: o.tag || o.by || src}); const plus = mod.get(t), pow = dmg + plus.dmg, mute = src.t.charm === t || plus.mute || this.gnawed(t) > 0; if (src.t.charm === t) src.t.charm = null;
       if (o.cards?.length && ts.length === 1 && await this.anyA(t, 'void', src, 'hit')) { res.push(false); continue; }
-      if (this.any(t, 'immune', src, nat)) { const s = t.sk.find(s => s.immune?.(this, t, src, nat)); await this.note(t, s.n, '普通【突袭】无效'); this.log(`${nat ? '' : '普通'}【突袭】对${this.nm(t)}无效`); await this.ev('block', {p: t}); res.push(false); continue; }
-      const pierce = w() === 'blade' || plus.pierce, arm = pierce ? null : t.eq.a?.k;
+      if (this.any(t, 'immune', src, nat)) { const s = t.sk.find(s => this.works(t, s, 'immune') && s.immune?.(this, t, src, nat)); await this.note(t, s.n, '普通【突袭】无效'); this.log(`${nat ? '' : '普通'}【突袭】对${this.nm(t)}无效`); await this.ev('block', {p: t}); res.push(false); continue; }
+      const pierce = w() === 'blade' || plus.pierce, arm = pierce ? null : CD.armor(t);
       if ((arm === 'wood' && col === 'black') || (arm === 'cape' && !nat)) { this.log(`${this.nm(t)}的【${CD.KINDS[arm].n}】令【突袭】无效`); await this.ev('block', {p: t, k: arm}); res.push(false); continue; }
       if (mute) await this.ev('none', {p: t, k: 'dodge', mute: true});
       let hit = mute || !await this.needDodge(t, `${src.n}对你使用${nat ? CD.NAT[nat] : ''}【突袭】${pow > 1 ? `（伤害 ${pow}）` : ''}，打出【闪身】？`, pierce, 'use');
@@ -588,15 +595,15 @@ class Game {
   /* 一张锦囊牌（包括视为使用的）整个结算结束后。ts 是最后的目标 */
   async trickOver(p, k, ts) { if (!this.over) await this.all('trickEnd', p, k, ts || []); }
   async trick(p, c, k, ts, far, o = {}) { // 造成伤害时记 o.hurt
-    const bad = !/dig|lantern|market|salve/.test(k); ts = o.ts = ts.filter(t => !this.barred(t, p, k)); if (!ts.length) return; if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return; } for (const t of ts.slice()) if (await this.spared(t, p, k, far)) ts.splice(ts.indexOf(t), 1); if (!ts.length) return;
-    if (c && ts.length === 1 && !DELAY.test(k)) for (const t of await this.extra(p, k, c, ts)) if (!await this.spared(t, p, k, far)) ts.push(t);
+    const bad = !/dig|lantern|market|salve/.test(k); ts = o.ts = ts.filter(t => !this.barred(t, p, k)); if (!ts.length) return; if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return; } for (const t of ts.slice()) if (await this.spared(t, p, k, far, c && (o.all || [c]))) ts.splice(ts.indexOf(t), 1); if (!ts.length) return;
+    if (c && ts.length === 1 && !DELAY.test(k)) for (const t of await this.extra(p, k, c, ts)) if (!await this.spared(t, p, k, far, c && (o.all || [c]))) ts.push(t);
     for (const t of ts) if (t !== p && t.alive && p.alive && !this.over) await this.each(t, 'marked', p, k);
     if (DELAY.test(k)) { const t = ts[0]; if (t !== p) { this.harm(p, t, .7); if (await this.anyA(t, 'void', p, k)) return; } if (!t.alive) return; t.judge.push({c, k}); c.held = true; await this.ev('mark', {p: t}); return; }
     let pool = null; if (k === 'market') { const n = this.alive().length; if (!this.need(n)) return; pool = Array.from({length: n}, () => this.top()); this.log('【开市】亮出 ' + pool.map(x => this.cn(x)).join('、')); await this.ev('pool', {p, cs: pool.slice()}); }
     const poll = ts.length > 1 ? {} : null;
     for (const t of ts) {
       if (this.over || (!p.alive && !pool)) break; if (!t.alive) continue; await this.ev('at', {p: t, k, by: p}); // by：谁选的这个目标
-      if ((k === 'tide' || k === 'din') && t.eq.a?.k === 'cape') { this.log(`${this.nm(t)}的【蓑衣】令【${CD.KINDS[k].n}】无效`); await this.ev('block', {p: t, k: 'cape'}); continue; }
+      if ((k === 'tide' || k === 'din') && CD.armor(t) === 'cape') { this.log(`${this.nm(t)}的【蓑衣】令【${CD.KINDS[k].n}】无效`); await this.ev('block', {p: t, k: 'cape'}); continue; }
       if (bad && ts.length === 1 && k !== 'cable' && t !== p) this.harm(p, t, /snatch|toss/.test(k) && t.judge.some(j => jk(j) !== 'storm') ? 0 : .7);
       if (ts.length === 1 && t !== p && await this.anyA(t, 'void', p, k)) continue;
       if (await this.nullified(p, t, k, bad, poll)) { await this.ev('block', {p: t, k: 'clear'}); continue; } if (!t.alive || !p.alive && !pool || this.over) continue;
@@ -630,7 +637,7 @@ class Game {
   }
   async playDone(p) { if (p.alive && !this.over) await this.each(p, 'playEnd'); if (p.alive && !this.over) await this.all('seePlayEnd', p); p.m.roar = null; }
   /* 主动技现在能不能发动：条件满足，而且要选目标的至少有一个人可选 */
-  skillOk(p, s) { return !!s.act && (!s.act.can || !!s.act.can(this, p)) && this.hasTarget(p, s); }
+  skillOk(p, s) { return !!s.act && this.works(p, s) && (!s.act.can || !!s.act.can(this, p)) && this.hasTarget(p, s); }
   hasTarget(p, s) { const t = s.act.targets; if (!t) return true; const min = typeof t.min === 'function' ? t.min(this, p, []) : t.min; return !min || this.alive().some(q => t.f(this, p, q)); }
   async turn(p) {
     this.cur = p; this.turnNo++; this.phase(p.stun ? '' : 'start'); for (const q of this.ps) q.t = {}; this.log(`—— ${p.n}的回合 ——`, 'turn', {p: p.i, hp: this.ps.map(q => !q.alive ? 0 : q.veil ? 99 : q.hp) /* 隐匿的体力不公开，写 99，走势图按满体力画 */}); await this.ev('turn', {p});
@@ -650,7 +657,7 @@ class Game {
       if (off || k === 'storm') await this.ev('judged', {p, c, k, f, r, to});
       if (away) this.disc.push(c); }
     if (!p.alive || this.over) return;
-    this.phase('draw'); if (!noDraw) { await this.each(p, 'drawStart'); this.step++; /* 平常摸的牌另算一步，不混进刚才技能的回放 */ await this.draw(p, 2 + this.sum(p, 'drawN')); } if (!skip && this.any(p, 'noPlay')) { skip = true; this.log(`${this.nm(p)}跳过出牌阶段`); } if (!skip && p.alive && !this.over) { this.phase('play'); await this.play(p); }
+    this.phase('draw'); if (!noDraw) { await this.each(p, 'drawStart'); this.step++; /* 平常摸的牌另算一步，不混进刚才技能的回放 */ if (!await this.anyA(p, 'drawElse') && p.alive && !this.over) await this.draw(p, 2 + this.sum(p, 'drawN')); } if (!skip && this.any(p, 'noPlay')) { skip = true; this.log(`${this.nm(p)}跳过出牌阶段`); } if (!skip && p.alive && !this.over) { this.phase('play'); await this.play(p); }
     await this.after(p);
   }
   /* 走完一个回合，再触发“回合结束后”。翻面跳过的回合不算 */
@@ -745,7 +752,7 @@ class Game {
     if (k === 'dodge' && p.hp + p.shield <= 2) v += 1; if (k === 'hit' && !this.others(p).some(t => this.att(p, t) >= .8 && this.inR(p, t))) v -= 1; return v; }
   cheap(p, l) { return l.slice().sort((a, b) => this.val(p, a) - this.val(p, b)); }
   /* 有多想打 t：越恨、越脆越高。挑目标时再加 0～0.8 的随机数。熄灯客打掌灯人另加 3：掌灯人体力多，不加就老去打血少的护灯使 */
-  aim(p, t) { return this.att(p, t) * 2 - t.hp - t.shield - t.hand.length * .35 - (t.eq.a ? .5 : 0) + (this.any(p, 'pref', t) || 0) + (p.role === 'snuff' && t.role === 'keeper' ? 3 : 0); }
+  aim(p, t) { return this.att(p, t) * 2 - t.hp - t.shield - t.hand.length * .35 - (CD.armor(t) ? .5 : 0) + (this.gnawed(t) ? 1.2 : 0) + (this.any(p, 'pref', t) || 0) + (p.role === 'snuff' && t.role === 'keeper' ? 3 : 0); }
   foes(p, l) { return (l || this.others(p)).filter(t => t !== p && this.att(p, t) >= .8).map(t => [this.aim(p, t) + this.R() * .8, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]); }
   pals(p) { return this.others(p).filter(t => this.att(p, t) <= -.8).sort((a, b) => a.hp + a.shield - b.hp - b.shield); }
   /* only 写了牌，就只在这几张里选，不看技能；牌不必在手里 */
@@ -760,14 +767,14 @@ class Game {
       else if (k === 'snatch' || k === 'toss') { const pal = sp.list.find(t => this.att(p, t) <= -.8 && t.judge.some(j => jk(j) !== 'storm' && !this.moot(t, jk(j)))), e = f.find(t => this.cards(t).length); if (pal) go(87, [pal]); else if (e) go(k === 'snatch' ? 86 : 84, [e]); }
       else if (k === 'fog' || k === 'famine') { const t = f.filter(t => !this.moot(t, k)).sort((a, b) => k === 'fog' ? b.hand.length - a.hand.length : a.hand.length - b.hand.length)[0]; if (t) go(k === 'fog' ? 70 : 69, [t]); }
       else if (k === 'duel') { const h = p.hand.filter(x => this.kind(p, x) === 'hit').length, t = f.filter(t => !t.veil && (t.hand.length <= 2 || h >= 2))[0]; if (t) go(50, [t]); }
-      else if (k === 'blaze') { const l = f.filter(t => !t.veil); if (l[0] && p.hand.length >= 3) go(48, [l.find(t => t.eq.a?.k === 'cape') || l[0]]); }
+      else if (k === 'blaze') { const l = f.filter(t => !t.veil); if (l[0] && p.hand.length >= 3) go(48, [l.find(t => CD.armor(t) === 'cape') || l[0]]); }
       else if (k === 'borrow') { const t = f.find(t => this.others(t).some(x => x !== p && this.inR(t, x))); if (t) go(85, [t]); }
       else if (k === 'cable') { const l = f.filter(t => !t.link).slice(0, 2), hot = p.hand.some(x => x.nat || x.k === 'blaze') || p.eq.w?.k === 'fan'; if (hot && l.length === 2) go(64, l); else go(82, []); }
-      else if (k === 'tide' || k === 'din') { let s = 0; for (const t of sp.list) { const a = this.att(p, t); s += (a > 0 ? a : a * 1.2) * (t.hp <= 1 ? 2 : 1) * (t.eq.a?.k === 'cape' ? 0 : 1); } if (s > 1) go(60); }
+      else if (k === 'tide' || k === 'din') { let s = 0; for (const t of sp.list) { const a = this.att(p, t); s += (a > 0 ? a : a * 1.2) * (t.hp <= 1 ? 2 : 1) * (CD.armor(t) === 'cape' ? 0 : 1); } if (s > 1) go(60); }
       else if (k === 'lantern') { let v = 0; for (const t of sp.list) v -= Math.sign(this.att(p, t)) * (Math.abs(this.att(p, t)) >= .8 ? 1 : .2); if (v > .5) go(p.hp <= 2 ? 87 : 45); }
       else if (k === 'salve') { const t = [p, ...this.pals(p)].filter(t => sp.list.includes(t)).sort((a, b) => a.hp - b.hp)[0]; if (t) go(t.hp <= 1 || p.hp <= 2 ? 88 : t.hp === 2 ? 58 : 30, [p.hp <= 2 && sp.list.includes(p) ? p : t]); }
       else if (k === 'edge') { const h = p.hand.find(x => this.kind(p, x) === 'hit' && this.usable(p, x)); if (h && this.foes(p, this.spec(p, h, 'hit').list).some(t => this.soft(p, t, h.nat))) go(56.5); }
-      else if (k === 'hit') { const g = f.filter(t => this.soft(p, t, c.nat)).filter(t => p.eq.w?.k === 'blade' || !((t.eq.a?.k === 'cape' && !c.nat && p.eq.w?.k !== 'fan') || (t.eq.a?.k === 'wood' && !red(c)))); if (g[0]) go(55 - this.val(p, c) * .1, g.slice(0, sp.max)); }
+      else if (k === 'hit') { const g = f.filter(t => this.soft(p, t, c.nat)).filter(t => p.eq.w?.k === 'blade' || !((CD.armor(t) === 'cape' && !c.nat && p.eq.w?.k !== 'fan') || (CD.armor(t) === 'wood' && !red(c)))); if (g[0]) go(55 - this.val(p, c) * .1, g.slice(0, sp.max)); }
     }
     if (!only) for (const s of this.actives(p)) if (this.skillOk(p, s)) { const a = s.act.ai(this, p); if (a) add(a.score, {skill: s.id, cards: a.cards || [], targets: a.targets || []}); }
     return best ? best[1] : {end: true};
