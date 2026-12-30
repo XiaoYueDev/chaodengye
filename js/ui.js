@@ -386,7 +386,7 @@ function detail(p) {
 $('btnLog').innerHTML = ic('replay'); $('btnLog').onclick = () => logs();
 $('btnQuit').onclick = () => { if (!G || G.over) { quit(); return; } modal(say('leave', '离开这局？', `${G.round ? stats([['round', '已打', G.round + ' 轮'], ['ppl', '在场', `${G.alive().length}/${G.ps.length} 人`]]) : ''}<p>${net ? '你的座位交给电脑接着打，这一局回不来了。只是想歇一下，可以用托管。' : '进度不会保留，也不计入战绩。'}</p>`, `<div class="row"><button data-x>继续玩</button><button class="ok" id="q1">离开</button></div>`)); $('q1').onclick = quit; };
 function quit() { tipHide(); if (net) { net.leave(); return; } const r = req; if (G) { const g = G; G = null; g.over = g.over || {side: 'none', why: '离开'}; } req = null; $('modal').hidden = true; modalClose = null; if (r) r.resolve(r.none ?? null); home(); }
-const TAGS = '有人攻击掌灯人或对其造成伤害，这人头像上的“？”就自动改成“熄”。每人只改一次，「明察」查出不是熄灯客的不改。';
+const TAGS = '有人攻击掌灯人、对其造成伤害或喂【毒菇】，这人头像上的“？”就自动改成“熄”。群体伤害不算，每人只改一次，「明察」查出不是熄灯客的不改。';
 /* 手机顶栏放不下，除了离开都收进“更多” */
 function menu() {
   modal(head('更多') + `<div class="mo"><div class="spd">${ic('bolt')}<b>速度</b><div class="seg">${SPEED.map(([n], i) => `<button data-i="${i}">${n}</button>`).join('')}</div></div><div class="tgr">${mark('snuff')}<b>自动标记</b><div class="seg"><button data-v="1">开</button><button data-v="">关</button></div><p>${TAGS}</p></div>${volHTML()}<div class="mb"><button id="m1">${ic('flip')}${auto ? '取消托管' : '托管'}</button><button id="m3">${ic('book')}玩法</button></div></div>`);
@@ -492,9 +492,9 @@ const CLEAR = ['抵消', '反制', '再抵消', '再反制', '又抵消', '又�
 
 /* 声音从谁那边来：座位在屏幕左边就偏左 */
 const from2 = p => { if (!p || p === me) return 0; const b = seatBox(p); return ((b.left + b.right) / innerWidth - 1) * .6; };
-/* 自动标记：谁对掌灯人用【突袭】【对峙】【照影】，或对掌灯人造成伤害，就把他的“？”换成“熄”。每人一局只换一次；自己标过的、明察查出不是熄灯客的不动 */
+/* 自动标记：谁对掌灯人用【突袭】【对峙】【照影】、造成伤害（群体的不算），或把【毒菇】交给掌灯人，就把他的“？”换成“熄”。每人一局只换一次；自己标过的、明察查出不是熄灯客的不动 */
 function autoTag(e) {
-  const k = e.p, a = e.t === 'at' ? /^(hit|duel|blaze)$/.test(e.k) && e.by : e.t === 'dmg' && !e.lose && e.src;
+  const k = e.t === 'gift' ? e.to : e.p, a = e.t === 'gift' ? e.c.k === 'poison' && e.p : e.t === 'at' ? /^(hit|duel|blaze)$/.test(e.k) && e.by : e.t === 'dmg' && !e.lose && !e.wide && e.src;
   if (opt.tag === false || !a || !k || k.role !== 'keeper' || a === k || a === me || a.shown || a.m.safe || guess[a.i] || tagged.has(a.i)) return;
   guess[a.i] = 'snuff'; tagged.add(a.i); if (!calm) seats[a.i].querySelector('.role').animate([{transform: 'scale(1.9)'}, {transform: 'none'}], {duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)'});
 }

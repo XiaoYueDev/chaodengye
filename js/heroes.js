@@ -191,7 +191,7 @@ add('leidatong', '雷大筒', '满城烟火', '战', '049', 5, '捂耳朵。', [
       p.v.fuse = 1; await G.skill(p, '霸王', '弃置所有牌'); await G.discard(p, G.cards(p)); },
     async prevent(G, p, n) { if (p.v.fuse === 1 && p.hp + p.shield - n <= 0) { G.log(`${G.nm(p)}的「霸王」防止了伤害`); await G.note(p, '霸王', '防止伤害'); return true; } },
     async afterUse(G, p, q, c) { if (p.v.fuse === 1 && q !== p && q.alive && G.cur === q && !q.t.extra && G.disc.includes(c)) { G.disc.splice(G.disc.indexOf(c), 1); (q.m.king = q.m.king || []).push(c); await G.did(q, '扣 1 张“霸王”', 'gold', true); } }, near: (G, p, t) => t.m.king?.length || 0,
-    async turnStart(G, p) { if (p.v.fuse !== 1) return; p.v.fuse = p.v.refuse ? 0 : 2; p.v.refuse = 0; const l = G.others(p).filter(t => G.inR(p, t)); await G.skill(p, '霸王', '波及' + (l.map(t => t.n).join('、') || '无人'), l); for (const t of await G.hitBy(l, p, '霸王')) await G.damage(t, 2, p); },
+    async turnStart(G, p) { if (p.v.fuse !== 1) return; p.v.fuse = p.v.refuse ? 0 : 2; p.v.refuse = 0; const l = G.others(p).filter(t => G.inR(p, t)); await G.skill(p, '霸王', '波及' + (l.map(t => t.n).join('、') || '无人'), l); for (const t of await G.hitBy(l, p, '霸王')) await G.damage(t, 2, p, {wide: true}); },
     live: (G, p) => p.v.fuse === 1}
 ]);
 
@@ -343,7 +343,7 @@ async function place(G, p, was, now, star, c) {
     if (star) return net >= 2 || (net >= 1 && !(f && more)) ? 3 : f && more ? 2 : 1; return face && net >= 2 ? 3 : f && more && p.hand.filter(c => G.usable(p, c) && G.kind(p, c) !== 'poison').length >= Math.ceil(2 - net) && f >= Math.ceil(2 - net) ? 2 : 1; }, true); if (!k) return;
   if (k === 1) { await G.skill(p, nm, '摸一张牌'); await G.draw(p, 1); if (!star && p.alive && !G.over) await G.discard(p, await G.chooseCards(p, {title: '「落子」：弃置一张牌', list: G.cards(p), min: 1})); }
   if (k === 2) { const t = await G.chooseTarget(p, `「${nm}」：横置谁？`, free(), l => G.foes(p, l)[0] || l[0]); await G.skill(p, nm, `横置${t.n}`, [t]); if (!await G.spared(t, p, nm)) { t.link = true; G.harm(p, t, .5); await G.ev('mark', {p: t}); if (!star) await G.draw(t, 1); } }
-  if (k === 3) { let l = linked(); await G.skill(p, nm, '波及' + l.map(t => t.n).join('、'), l); l = await G.hitBy(l, p, nm); for (const t of l) await G.damage(t, 1, p);
+  if (k === 3) { let l = linked(); await G.skill(p, nm, '波及' + l.map(t => t.n).join('、'), l); l = await G.hitBy(l, p, nm); for (const t of l) await G.damage(t, 1, p, {wide: true});
     if (star) for (const t of l) { if (t.alive) t.link = false; await G.ev('mark', {p: t}); } else if (p.alive) await G.turnOver(p); }
   if (star || p.v.fate || !p.alive || G.over) return; p.v.stones = (p.v.stones || 0) + 1; await G.did(p, '“子” +1', 'help'); if (p.v.stones < 10) return;
   p.v.stones = 0; p.v.fate = 'won'; p.t.wonBy = c; p.sk = p.sk.filter(s => s.id !== 'stone'); await G.skill(p, '无悔', '使命成功，失去〖落子〗，获得〖天元〗'); await G.did(p, '得〖天元〗', 'help'); await G.draw(p, 3);
@@ -892,7 +892,7 @@ add('dinggou', '丁钩', '水巷钩手', '辅', '059', 4, '别动，钩住了。
         const got = p.v.haul; if (!got && r.s < 2) await G.did(p, '没有效果'); if (got) { p.v.haul = null; if (p.alive) { G.give(p, got); G.log(`花色相同，${G.nm(p)}获得${G.cn(got)}`); await G.got(p, 1); } else G.disc.push(got); } },
       ai(G, p) { const c = dregs(G, p); return c && G.foes(p, any(G, p)).length && {score: 11}; }}},
   {id: 'verdict', n: '制裁', tag: '锁定技', d: '锁定技，你死亡时，你对所有与你距离1以内的角色各造成1点伤害。',
-    async gone(G, p) { const l = G.alive().filter(t => G.dist(t, p) <= 1); if (!l.length) return; await G.skill(p, '制裁', '距离 1 以内的角色各受到 1 点伤害', l); for (const t of await G.hitBy(l, p, '制裁')) if (!G.over) await G.damage(t, 1, p); }}
+    async gone(G, p) { const l = G.alive().filter(t => G.dist(t, p) <= 1); if (!l.length) return; await G.skill(p, '制裁', '距离 1 以内的角色各受到 1 点伤害', l); for (const t of await G.hitBy(l, p, '制裁')) if (!G.over) await G.damage(t, 1, p, {wide: true}); }}
 ]);
 
 /* 燕急「天翔」：所有手牌放到牌堆顶，换一张视为使用或打出的基本牌。p.v.ph.soar 记本阶段用没用过 */
