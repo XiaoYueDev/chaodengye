@@ -4,7 +4,7 @@ const CD = window.CD, {KINDS, ROLES, HEROES, HERO_IDS, ART, AUDIO: SND, SPEECH: 
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('cdy-' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cdy-' + k, JSON.stringify(v)); } catch (e) { /* 无痕模式下不保存 */ } }};
 const opt = store.get('opt', {n: 8, hard: '', role: '', speed: 1, sound: true}); SND.set(opt.sound); for (const [k, v] of [['music', .7], ['fx', .7], ['voice', .8]]) SND.level(k, opt[k] ?? v); const rec = store.get('rec', {});
 const SPEED = [['慢速', 1.5], ['中速', 1], ['快速', .4]], rate = () => net ? (rush ? .15 : .92) : SPEED[opt.speed][1]; // 联机时大家同速，比服务器略快一点，才不会越落越远
-let G = null, me = null, req = null, sel = null, seats = [], auto = false, skipAll = false, guess = {}, net = null, rush = false; /* net：联机时由 online.js 挂上，单人时为空；rush：画面落后了，快进追上 */ const mute = new WeakSet(); /* 点过“这张锦囊不再问”的那几轮拨雾询问 */
+let G = null, me = null, req = null, sel = null, seats = [], auto = false, skipAll = false, guess = {}, tagged = new Set(), net = null, rush = false; /* tagged：已经自动标过“熄”的座位；net：联机时由 online.js 挂上，单人时为空；rush：画面落后了，快进追上 */ const mute = new WeakSet(); /* 点过“这张锦囊不再问”的那几轮拨雾询问 */
 const FAC = CD.FAC, natIcon = c => c.nat ? `<em class="nat ${c.nat}">${CD.NAT[c.nat]}</em>` : c.gift ? '<em class="nat G">赠</em>' : '';
 const RCOL = {keeper: '#a97a18', guard: '#2f8a69', snuff: '#b23a22', loner: '#6a5796'};
 /* 小图标：线条，跟着文字颜色走 */
@@ -232,7 +232,7 @@ function rules() {
     dist: `<p class="lead">隔几个座位就是几点距离，两边取近的一边。出局的人不算。</p><div class="ds">${face('songxiao', '你', '起点', 'me')}${face('axu', '下家', '距离 1')}${face('wenbo', '隔一位', '距离 2')}${face('guting', '隔两位', '距离 3')}${face('niudun', '正对面', '距离 4')}</div><div class="pl">${row(ART.icon('bow'), '武器：打得更远', '空手的攻击范围是 1。【突袭】只能打到范围以内的人。')}${row(ART.icon('boots'), '快靴：离别人更近', '你到其他角色的距离减 1。')}${row(ART.icon('bell'), '雾铃：让别人更远', '其他角色到你的距离加 1。')}</div><p>轮到你时，每个头像右下角会标出“距几”。</p>`,
     card: `<p class="lead">左上角是点数和花色。<b class="rd">♥ ♦ 是红色</b>，<b>♠ ♣ 是黑色</b>。A 是 1 点，J、Q、K 是 11、12、13 点。</p><div class="cs">${[['hit', 0, 7, '基本牌', '攻击、闪避、回复。用完就弃掉。'], ['tide', 1, 1, '锦囊牌', '效果各不相同，可以被【拨雾】抵消。'], ['fog', 2, 6, '延时锦囊牌', '先放在对方面前，到其判定时才生效。'], ['mirror', 3, 2, '装备牌', '放在自己面前，一直有效，直到被换掉或拆掉。']].map(([k, s, h, n, d]) => `<div>${ex(k, s, h)}<b>${n}</b><p>${rich(d)}</p></div>`).join('')}</div><h3>几个常见说法</h3><dl class="ln"><dt>${ic('flip')}判定</dt><dd>翻开牌堆顶的一张牌，看它的点数、花色或颜色。</dd><dt>${ic('bolt')}火、雷伤害</dt><dd>${rich('被【连缆】横置的角色受到后，会把同样的伤害传给其他横置的角色。')}</dd><dt>${ic('drop')}毒菇</dt><dd>${rich('弃掉、使用、打出或拼点，都算【毒菇】正面朝上离开手牌。被别人拿走、扣着放下不算。')}</dd><dt>${ic('shield')}护盾</dt><dd>比体力先扣，头像上是浅蓝色标记，最多 5 点。</dd></dl>`,
     view: `<div class="lg"><div>${arrow('harm')}<p><b>红色箭头</b>伤害或妨碍</p></div><div>${arrow('help')}<p><b>绿色箭头</b>帮助</p></div><div>${arrow('gold')}<p><b>金色箭头</b>其他效果</p></div><div><i class="bx g"></i><p><b>金框</b>正在行动的人</p></div><div><i class="bx w"></i><p><b>白框</b>可以选的目标</p></div><div><i class="bx r"></i><p><b>红框</b>正被攻击或妨碍</p></div><div><span class="tg bad">困雾</span><p><b>红色标签</b>会影响行动的状态</p></div><div><span class="tg">塔</span><p><b>灰色标签</b>技能留下的标记</p></div><div><span class="role"><i>?</i></span><p><b>圆标</b>身份，问号是还不知道</p></div><div><span class="repic">${ic('replay')}</span><p><b>左上角</b>每张牌、每个技能都能重演</p></div></div>`,
-    op: `<dl class="ln"><dt>${ic('play')}出牌</dt><dd>点牌，再点目标，然后按确定。</dd><dt>${ic('eye')}看效果</dt><dd>电脑上，鼠标停在牌、装备、技能或角色头像上，会弹出说明。手机上点一下就弹出，点空白处收起；正要你选的牌和角色、能发动的技能，点一下是选中，长按才看说明。</dd><dt>${ic('ppl')}看完整角色牌</dt><dd>电脑上点角色头像。手机上先点头像，再点说明里的“看完整角色牌”。</dd><dt>${ic('mark')}记身份</dt><dd>点别人头像左上角的问号，可以记下你猜的身份。</dd><dt>${ic('no')}不想逐个问拨雾</dt><dd>${rich('一张锦囊有好几个目标时，会逐个问你要不要打出【拨雾】。点“这张锦囊不再问”，直到它结算完都不再问；下一张锦囊照常问。')}</dd><dt>${ic('moon')}结束回合</dt><dd>还有牌能用时，要点两下才结束。</dd><dt>${ic('bolt')}速度、声音、托管</dt><dd>在右上角。手机上点“更多”。</dd><dt>${ic('key')}键盘</dt><dd>回车是确定，Esc 是取消。</dd></dl>`
+    op: `<dl class="ln"><dt>${ic('play')}出牌</dt><dd>点牌，再点目标，然后按确定。</dd><dt>${ic('eye')}看效果</dt><dd>电脑上，鼠标停在牌、装备、技能或角色头像上，会弹出说明。手机上点一下就弹出，点空白处收起；正要你选的牌和角色、能发动的技能，点一下是选中，长按才看说明。</dd><dt>${ic('ppl')}看完整角色牌</dt><dd>电脑上点角色头像。手机上先点头像，再点说明里的“看完整角色牌”。</dd><dt>${ic('mark')}记身份</dt><dd>点别人头像左上角的问号，可以记下你猜的身份。${TAGS}点右上角的“自动标”可以关掉，手机上在“更多”里。</dd><dt>${ic('no')}不想逐个问拨雾</dt><dd>${rich('一张锦囊有好几个目标时，会逐个问你要不要打出【拨雾】。点“这张锦囊不再问”，直到它结算完都不再问；下一张锦囊照常问。')}</dd><dt>${ic('moon')}结束回合</dt><dd>还有牌能用时，要点两下才结束。</dd><dt>${ic('bolt')}速度、声音、托管</dt><dd>在右上角。手机上点“更多”。</dd><dt>${ic('key')}键盘</dt><dd>回车是确定，Esc 是取消。</dd></dl>`
   };
   const L = [['role', '身份'], ['turn', '回合'], ['dist', '距离'], ['card', '牌'], ['view', '看懂画面'], ['op', '操作'], ['snd', '声音']];
   modal(head('玩法说明', tabs('rt', L, 'role')) + '<div id="rp" class="rp"></div>', 'doc'); const go = k => { $('sheet').parentNode.scrollTop = 0; if (k === 'snd') sounds(); else $('rp').innerHTML = P[k]; }; bindTabs('rt', go); go('role');
@@ -386,15 +386,19 @@ function detail(p) {
 $('btnLog').innerHTML = ic('replay'); $('btnLog').onclick = () => logs();
 $('btnQuit').onclick = () => { if (!G || G.over) { quit(); return; } modal(say('leave', '离开这局？', `${G.round ? stats([['round', '已打', G.round + ' 轮'], ['ppl', '在场', `${G.alive().length}/${G.ps.length} 人`]]) : ''}<p>${net ? '你的座位交给电脑接着打，这一局回不来了。只是想歇一下，可以用托管。' : '进度不会保留，也不计入战绩。'}</p>`, `<div class="row"><button data-x>继续玩</button><button class="ok" id="q1">离开</button></div>`)); $('q1').onclick = quit; };
 function quit() { tipHide(); if (net) { net.leave(); return; } const r = req; if (G) { const g = G; G = null; g.over = g.over || {side: 'none', why: '离开'}; } req = null; $('modal').hidden = true; modalClose = null; if (r) r.resolve(r.none ?? null); home(); }
+const TAGS = '有人攻击掌灯人或对其造成伤害，这人头像上的“？”就自动改成“熄”。每人只改一次，「明察」查出不是熄灯客的不改。';
 /* 手机顶栏放不下，除了离开都收进“更多” */
 function menu() {
-  modal(head('更多') + `<div class="mo"><div class="spd">${ic('bolt')}<b>速度</b><div class="seg">${SPEED.map(([n], i) => `<button data-i="${i}">${n}</button>`).join('')}</div></div>${volHTML()}<div class="mb"><button id="m1">${ic('flip')}${auto ? '取消托管' : '托管'}</button><button id="m3">${ic('book')}玩法</button></div></div>`);
+  modal(head('更多') + `<div class="mo"><div class="spd">${ic('bolt')}<b>速度</b><div class="seg">${SPEED.map(([n], i) => `<button data-i="${i}">${n}</button>`).join('')}</div></div><div class="tgr">${mark('snuff')}<b>自动标记</b><div class="seg"><button data-v="1">开</button><button data-v="">关</button></div><p>${TAGS}</p></div>${volHTML()}<div class="mb"><button id="m1">${ic('flip')}${auto ? '取消托管' : '托管'}</button><button id="m3">${ic('book')}玩法</button></div></div>`);
   const sp = [...$('sheet').querySelectorAll('.spd [data-i]')], on = () => sp.forEach((b, i) => { b.className = i === opt.speed ? 'on' : ''; b.setAttribute('aria-pressed', i === opt.speed); }); on(); sp.forEach((b, i) => { b.onclick = () => { opt.speed = i; store.set('opt', opt); setBtns(); on(); }; });
+  const tg = [...$('sheet').querySelectorAll('.tgr [data-v]')], tv = () => tg.forEach(b => { const x = !!b.dataset.v === (opt.tag !== false); b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', x); }); tv(); tg.forEach(b => { b.onclick = () => { setTag(!!b.dataset.v); tv(); }; });
   bindVol($('sheet')); $('m1').onclick = () => { close(); $('btnAuto').onclick(); }; $('m3').onclick = rules;
 }
 $('btnMore').onclick = menu;
-const setBtns = () => { $('btnAuto').textContent = auto ? '托管中' : '托管'; $('btnSpeed').textContent = SPEED[opt.speed][0]; $('btnSound').textContent = opt.sound ? '声音开' : '声音关'; $('btnMute').innerHTML = ic(opt.sound ? 'on' : 'off'); $('btnMute').setAttribute('aria-label', opt.sound ? '关声音' : '开声音'); $('btnAuto').className = auto ? 'on' : ''; $('btnAuto').setAttribute('aria-pressed', auto); };
+const setBtns = () => { $('btnAuto').textContent = auto ? '托管中' : '托管'; $('btnSpeed').textContent = SPEED[opt.speed][0]; $('btnTag').innerHTML = `${mark('snuff')}<i>自动标</i>${opt.tag === false ? '关' : '开'}`; $('btnTag').setAttribute('aria-label', '自动标记'); $('btnTag').setAttribute('aria-pressed', opt.tag !== false); $('btnSound').textContent = opt.sound ? '声音开' : '声音关'; $('btnMute').innerHTML = ic(opt.sound ? 'on' : 'off'); $('btnMute').setAttribute('aria-label', opt.sound ? '关声音' : '开声音'); $('btnAuto').className = auto ? 'on' : ''; $('btnAuto').setAttribute('aria-pressed', auto); };
 $('btnSpeed').onclick = () => { opt.speed = (opt.speed + 1) % 3; store.set('opt', opt); setBtns(); };
+const setTag = v => { opt.tag = v; store.set('opt', opt); setBtns(); };
+$('btnTag').onclick = () => setTag(opt.tag === false);
 $('btnMute').onclick = $('btnSound').onclick = () => { opt.sound = !opt.sound; SND.init(); SND.set(opt.sound); store.set('opt', opt); setBtns(); };
 $('btnAuto').onclick = () => { if (net) { net.auto(!auto); return; } auto = !auto; setBtns(); if (auto && req) answer(req.ai ? req.ai() : req.none ?? null); };
 
@@ -415,7 +419,7 @@ function start(heroId) {
 }
 /* 摆好桌子：seat 是自己的座位，永远画在下方，其他人按行动顺序排 */
 function table(g, seat) {
-  const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); if (!g.round) VO.enter((me.veil || me.h).id);
+  const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; tagged.clear(); window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); if (!g.round) VO.enter((me.veil || me.h).id);
   show('game'); SND.begin(n, g.ps.filter(p => p.alive).length); setBtns(); $('played').innerHTML = ''; $('lines').innerHTML = ''; judging = null; heldBy = new Map(); $('hand').innerHTML = ''; now = castBy = lastSk = reel = null; acts = []; reels = []; heard = 0; beat = CD.beat(); arrows = new Map(); cardEl = new Map(); from = null;
   $('seats').innerHTML = ''; $('me').innerHTML = ''; seats = g.ps.map((p, i) => { const at = (i - seat + n) % n, el = document.createElement('div'); el.className = 'seat'; el.dataset.p = i; el.tabIndex = 0; el.setAttribute('role', 'button');
     el.innerHTML = `<div class="fl"><div class="por"></div><div class="bk"></div><div class="wx"><i class="fog"></i><i class="famine"></i><i class="storm"></i></div></div>${ROPE}<div class="jz"></div><button class="role" data-r="${i}" aria-label="身份标记"></button><div class="tags"></div><div class="eqs"></div><div class="nm"><div class="n1"><b></b><span class="hc"></span></div><div class="n2"><span class="pips"></span><span class="far"></span></div></div>`;
@@ -488,9 +492,15 @@ const CLEAR = ['抵消', '反制', '再抵消', '再反制', '又抵消', '又�
 
 /* 声音从谁那边来：座位在屏幕左边就偏左 */
 const from2 = p => { if (!p || p === me) return 0; const b = seatBox(p); return ((b.left + b.right) / innerWidth - 1) * .6; };
+/* 自动标记：谁对掌灯人用【突袭】【对峙】【照影】，或对掌灯人造成伤害，就把他的“？”换成“熄”。每人一局只换一次；自己标过的、明察查出不是熄灯客的不动 */
+function autoTag(e) {
+  const k = e.p, a = e.t === 'at' ? /^(hit|duel|blaze)$/.test(e.k) && e.by : e.t === 'dmg' && !e.lose && e.src;
+  if (opt.tag === false || !a || !k || k.role !== 'keeper' || a === k || a === me || a.shown || a.m.safe || guess[a.i] || tagged.has(a.i)) return;
+  guess[a.i] = 'snuff'; tagged.add(a.i); if (!calm) seats[a.i].querySelector('.role').animate([{transform: 'scale(1.9)'}, {transform: 'none'}], {duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)'});
+}
 async function onEv(e) {
   if (e.t === 'over') { render(); await wait(700); if (G) result(); return; }
-  let ms = beat(e); if (skipAll) return; stale(); const g = G, was = now;
+  autoTag(e); let ms = beat(e); if (skipAll) return; stale(); const g = G, was = now;
   if (e.t === 'round') sky(Math.min(.55, g.round / 24));
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
   const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
@@ -754,7 +764,7 @@ const skillTip = k => { const h = SH[k.id]; if (!h) return `<div class="tk c">${
 const cardTip = k => { const v = KINDS[k]; return `<div class="tk c">${ART.icon(k)}<div><div class="t1"><b>${v.n}</b><em>${v.slot ? CD.SLOTS[v.slot] : TYPE[v.type]}</em></div><p>${v.d}</p></div></div>`; };
 function roleTip(p) {
   if (p.shown || p === me) return `<div class="tk c">${mark(p.role)}<div><div class="t1"><b>${ROLES[p.role].n}</b><em>${p === me ? '你' : p.n}</em></div><p>${ROLES[p.role].goal}。</p></div></div>${goal(p.role)}`;
-  const g = guess[p.i]; return `<div class="t1"><b>${g ? '你猜是' + ROLES[g].n : '身份未知'}</b></div><p>${g ? '点一下换成别的猜测。' : '点一下，记下你猜的身份。'}</p><div class="goal">${['snuff', 'guard', 'loner'].map(r => `<span class="g1${r === g ? ' cur' : ''}">${mark(r)}<b>${ROLES[r].n}</b></span>`).join('')}</div>`;
+  const g = guess[p.i]; return `<div class="t1"><b>${g ? '你猜是' + ROLES[g].n : '身份未知'}</b></div><p>${g === 'snuff' && tagged.has(p.i) ? '对掌灯人动过手，自动标的。点一下换成别的猜测。' : g ? '点一下换成别的猜测。' : '点一下，记下你猜的身份。'}</p><div class="goal">${['snuff', 'guard', 'loner'].map(r => `<span class="g1${r === g ? ' cur' : ''}">${mark(r)}<b>${ROLES[r].n}</b></span>`).join('')}</div>`;
 }
 function seatTip(p) {
   const k = p.shown || p === me ? p.role : guess[p.i], r = p.shown || p === me ? ROLES[k].n : k ? `你猜是${ROLES[k].n}` : '身份未知', e = G.eqs(p), st = status(p);
@@ -771,8 +781,8 @@ function phTip(k) {
 const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip);
 let tipEl = null, tipW = null, tipT = 0, tipM = 0, swallow = false, pinT = 0, pinned = false; // tipW：等着弹出的元素；tipM：鼠标上次移动的时刻；pinned：鼠标停满 PIN 毫秒，气泡固定住，点别处才收
 const PIN = 2000;
-const tipFind = t => t.closest ? t.closest('[data-mk],[data-ph],[data-k],[data-h],[data-ro],.no[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
-function tipHTML(e) { const d = e.dataset; if (d.mk) return G ? foldTip(G.ps[d.mk]) : ''; if (d.ph) return phTip(d.ph); if (d.h) return heroTip(HEROES[d.h] || CD.VEIL); if (d.ro) return `<div class="tk c">${mark(d.ro)}<div><div class="t1"><b>${ROLES[d.ro].n}</b><em>${e.closest('#home') ? `${opt.n === 8 ? '八' : '五'}人局里有 ${CD.SETUPS[opt.n].filter(r => r === d.ro).length} 名` : '你'}</em></div><p>${ROLES[d.ro].goal}。</p></div></div>${goal(d.ro)}`; if (d.no) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${d.no} 号位</b><em>你</em></div><p>从掌灯人开始按行动顺序数。${+d.no === 1 ? '你每轮最先行动。' : `你每轮第 ${d.no} 个行动，和掌灯人的距离是 ${Math.min(d.no - 1, opt.n - d.no + 1)}。`}</p></div></div>`; if (d.j && G) { const p = G.ps[d.j]; return cardTip(d.k) + `<p class="t3"><span>${fc(p)}在${p === me ? '你' : p.n}的判定区，这张是 ${d.f}</span></p>`; } if (d.k) return cardTip(d.k); if (d.r) return G ? roleTip(G.ps[d.r]) : ''; if (d.s) return SK[d.s] ? skillTip(SK[d.s]) : ''; return G ? seatTip(G.ps[d.p ?? d.i]) : ''; }
+const tipFind = t => t.closest ? t.closest('[data-tg],[data-mk],[data-ph],[data-k],[data-h],[data-ro],.no[data-no],[data-s],.role[data-r],.seat[data-p],#game .av[data-i],#game .ztg[data-i]') : null;
+function tipHTML(e) { const d = e.dataset; if (d.tg) return `<div class="tk c">${mark('snuff')}<div><div class="t1"><b>自动标记</b><em>${opt.tag === false ? '已关' : '已开'}</em></div><p>${TAGS}</p></div></div>`; if (d.mk) return G ? foldTip(G.ps[d.mk]) : ''; if (d.ph) return phTip(d.ph); if (d.h) return heroTip(HEROES[d.h] || CD.VEIL); if (d.ro) return `<div class="tk c">${mark(d.ro)}<div><div class="t1"><b>${ROLES[d.ro].n}</b><em>${e.closest('#home') ? `${opt.n === 8 ? '八' : '五'}人局里有 ${CD.SETUPS[opt.n].filter(r => r === d.ro).length} 名` : '你'}</em></div><p>${ROLES[d.ro].goal}。</p></div></div>${goal(d.ro)}`; if (d.no) return `<div class="tk c">${mark('keeper')}<div><div class="t1"><b>${d.no} 号位</b><em>你</em></div><p>从掌灯人开始按行动顺序数。${+d.no === 1 ? '你每轮最先行动。' : `你每轮第 ${d.no} 个行动，和掌灯人的距离是 ${Math.min(d.no - 1, opt.n - d.no + 1)}。`}</p></div></div>`; if (d.j && G) { const p = G.ps[d.j]; return cardTip(d.k) + `<p class="t3"><span>${fc(p)}在${p === me ? '你' : p.n}的判定区，这张是 ${d.f}</span></p>`; } if (d.k) return cardTip(d.k); if (d.r) return G ? roleTip(G.ps[d.r]) : ''; if (d.s) return SK[d.s] ? skillTip(SK[d.s]) : ''; return G ? seatTip(G.ps[d.p ?? d.i]) : ''; }
 function tipShow(e) {
   const h = tipHTML(e); if (!h) return; tipEl = e; put(tip, h); tip.hidden = false; tipPlace(e);
 }
