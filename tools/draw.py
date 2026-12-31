@@ -118,6 +118,13 @@ S={
 SIDE={'L':' The main subject sits in the upper middle of the LEFT half of the picture; the right half is quieter scenery.','R':' The main subject sits in the upper middle of the RIGHT half of the picture; the left half is quieter scenery.','C':' The main subject is in the center.'}
 for p,m in (('v-',V),('s-',S)):
     for k,v in m.items(): JOBS[p+k]=('1536x1024',ST+'. '+v[2].upper()+v[3:]+'. Wide cinematic illustration of a fictional old Chinese seaside fantasy world at night, no people, no faces, no hands, rich depth, dramatic light.'+SIDE[v[0]]+' The lowest fifth is calm and darker. All architecture is old Chinese with curved tiled roofs, never European. No text, no letters, no writing, no numbers, no logo, no watermark, no border.')
+# 限定技、觉醒技、使命技的全屏特效底图：e-once 点灯，e-wake 潮起，e-won 放灯，e-lost 灯灭。人物立绘和字由页面叠上去
+EP='. Dramatic full-screen anime game skill cut-in background, strong perspective and motion, the light source in the center, edges fall off into near-black deep teal, the lowest quarter is dark and calm. No people, no animals, no text, no letters, no logo, no watermark, no border.'
+E={'once':'one enormous red and gold paper lantern bursting alight right in front of the viewer, blinding golden core, radiating rays of light, streaks of flying sparks and torn glowing paper scraps shooting outward, black night around it',
+'wake':'a colossal wall of teal sea water surging upward on both sides at night and parting in the middle, brilliant pale moonlight pouring through the gap, white foam crests curling, thousands of glittering water drops hanging in the air, deep teal and silver white with a thin touch of gold',
+'won':'hundreds of glowing golden sky lanterns soaring upward from a dark old Chinese harbor town far below, seen from low angle, warm light trails converging to a bright golden opening in the clouds at the center, joyful and majestic',
+'lost':'a single large paper lantern that has just gone out, its torn paper charred, hanging in cold night rain, a thin thread of grey smoke rising, a few last dull red embers drifting down, desaturated slate blue and ash grey, heavy clouds, broken reflection on black water'}
+JOBS.update({'e-'+k:('1536x1024',ST+'. '+v[0].upper()+v[1:]+EP) for k,v in E.items()})
 def req(path,body=None):
     r=urllib.request.Request(B+path,data=json.dumps(body).encode() if body else None,headers={'Authorization':'Bearer '+K,'Content-Type':'application/json','User-Agent':'curl/8.5'})
     try: return json.load(urllib.request.urlopen(r,timeout=200))

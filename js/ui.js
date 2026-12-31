@@ -57,7 +57,7 @@ function justify() {
 }
 const TUNE = {home: 'main', world: 'main', lobby: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里的配乐由 js/battle.js 按局势换
 const VERSE = 16.2; // 《同上灯楼》第 18 秒开口唱。选将时间短，跳过前奏，从开口前一小节放起
-const show = id => { SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
+const show = id => { CD.GRAND.stop(); SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 首页与选角色 ---------- */
@@ -421,7 +421,7 @@ function start(heroId) {
 }
 /* 摆好桌子：seat 是自己的座位，永远画在下方，其他人按行动顺序排 */
 function table(g, seat) {
-  const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; tagged.clear(); window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); if (!g.round) VO.enter((me.veil || me.h).id);
+  const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; tagged.clear(); window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); CD.GRAND.load(g.ps.map(p => p.h)); if (!g.round) VO.enter((me.veil || me.h).id);
   show('game'); SND.begin(n, g.ps.filter(p => p.alive).length); setBtns(); $('played').innerHTML = ''; $('lines').innerHTML = ''; judging = null; heldBy = new Map(); $('hand').innerHTML = ''; now = castBy = lastSk = reel = null; acts = []; reels = []; heard = 0; beat = CD.beat(); arrows = new Map(); cardEl = new Map(); from = null;
   $('seats').innerHTML = ''; $('me').innerHTML = ''; seats = g.ps.map((p, i) => { const at = (i - seat + n) % n, el = document.createElement('div'); el.className = 'seat'; el.dataset.p = i; el.tabIndex = 0; el.setAttribute('role', 'button');
     el.innerHTML = `<div class="fl"><div class="por"></div><div class="bk"></div><div class="wx"><i class="fog"></i><i class="famine"></i><i class="storm"></i></div></div>${ROPE}<div class="jz"></div><button class="role" data-r="${i}" aria-label="身份标记"></button><div class="tags"></div><div class="eqs"></div><div class="nm"><div class="n1"><b></b><span class="hc"></span></div><div class="n2"><span class="pips"></span><span class="far"></span></div></div>`;
@@ -507,7 +507,7 @@ async function onEv(e) {
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
   const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
   else if (e.t === 'mark') ms = drawn === 'mark' ? ms || CD.PACE[e.over !== undefined ? 'over' : laid(e.p) ? 'put' : 'link'] : 0; else if (e.t === 'shut' && g.cur && (net ? net.name(g.cur.i) : was && was.src === me && g.cur === me)) ms = Math.min(ms, 350); // 自己的牌打完马上能接着出（联机时是任何一个真人，和服务器同步），画面过一会儿才变暗
-  render(); ms *= rate(); if (ms) await wait(ms); if (!net) await reading(g);
+  render(); ms *= rate(); if (e.big && ms > 500) { if (!pinned) tipHide(); const h = hd(e.p); await CD.GRAND.play({kind: e.big, id: h.id, who: h.n, title: h.title, name: e.n, txt: e.txt.replace(/^(觉醒|使命成功|使命失败)，?/, ''), color: FAC[facOf(e.p)], ms}); } else if (ms) await wait(ms); if (!net) await reading(g);
 }
 /* 把一件事画到台面上 */
 const kept = e => /放/.test(e.txt) ? '放上' : '收下'; /* 技能把一张牌放到谁身上，或收到自己这里 */

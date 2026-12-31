@@ -133,7 +133,7 @@ const isCard = x => !!x && x.id !== undefined && x.h > 0 && !!CD.KINDS[x.k];
 /* 把电脑对人的态度（att 的数字）说成话，0.8 是它挑目标时用的线 */
 CD.feel = a => a >= .8 ? '敌人' : a <= -.8 ? '同伴' : '拿不准'; CD.regard = (t, a) => Math.abs(a) >= .8 ? `把${t.n}当${CD.feel(a)}` : `拿不准${t.n}是敌是友`;
 /* 每种事件在台面上停多久（毫秒，中速）。单人时界面按它等；联机时服务器也按它等，大家的画面才对得上 */
-const P = CD.PACE = {use: 850, solo: 620, resp: 700, verdict: 420, as: 640, skill: 900, dmg: 640, heal: 480, shield: 420, flip: 1050, contest: 1700, phase: 260, show: 850, die: 1500, turn: 420, mine: 900, round: 500, pool: 900, take: 620, draw: 260, discard: 340, equip: 220, miss: 300, block: 520, move: 380, dying: 600, gift: 950, bane: 700, scout: 2000, debut: 900, link: 460, over: 760, judge: 520, judged: 820, put: 520, virtual: 560, note: 640, did: 420, fac: 420, none: 340, gear: 520, pick: 700, done: 1500};
+const P = CD.PACE = {use: 850, solo: 620, resp: 700, verdict: 420, as: 640, skill: 900, big: 2400, dmg: 640, heal: 480, shield: 420, flip: 1050, contest: 1700, phase: 260, show: 850, die: 1500, turn: 420, mine: 900, round: 500, pool: 900, take: 620, draw: 260, discard: 340, equip: 220, miss: 300, block: 520, move: 380, dying: 600, gift: 950, bane: 700, scout: 2000, debut: 900, link: 460, over: 760, judge: 520, judged: 820, put: 520, virtual: 560, note: 640, did: 420, fac: 420, none: 340, gear: 520, pick: 700, done: 1500};
 /* 看着事件流，说出每件事该停多久。群体牌一个人约半秒；一个人身上连出好几张时照常速，看得清；一张牌全部结算完再停一下，看结果 */
 CD.beat = () => { let st = [], k = 0, cast = false; return e => {
   if (e.t === 'tail') return 0;
@@ -144,7 +144,7 @@ CD.beat = () => { let st = [], k = 0, cast = false; return e => {
   else if (e.t === 'shut') { const f = st.pop(); if (f && !st.length && f.ts && !f.pool) { ms = f.ts > 1 || f.n > 3 ? P.done : f.n ? P.done * .65 : 0; cast = false; } }
   else if (e.t === 'idle') { if (cast) ms = P.done * .4; cast = false; }
   else { if (e.t === 'use') ms = P.resp; k++; if (top) { top.n++; if (top.ts > 3 && k < 3 && /^(use|as|none|dmg|miss|block|heal)$/.test(e.t)) ms *= .55; } }
-  if (e.quick) ms = 0; if (e.t === 'take' && !e.left) ms += 900; return ms; }; };
+  if (e.big) ms = P.big; if (e.quick) ms = 0; if (e.t === 'take' && !e.left) ms += 900; return ms; }; };
 class Game {
   /* o: {roles:[...], heroes:[id...], seed, rand:自带的随机函数（联机用，猜不出种子）, human:座位、一组座位或 -1, scout:false 为不发「明察」, hard:true 为电脑用困难打法（js/think.js）, why:true 为在记录里写下电脑的决策依据（js/why.js）, io:{ask,ev}} */
   constructor(o) {
@@ -231,7 +231,8 @@ class Game {
   any(p, h, ...a) { for (const s of p.sk) if (s[h] && this.works(p, s, h)) { const x = s[h](this, p, ...a); if (x) return x; } return null; }
   sum(p, h, ...a) { let r = 0; for (const s of p.sk) if (s[h] && this.works(p, s, h)) r += s[h](this, p, ...a) || 0; return r; }
   has(p, id) { return p.sk.some(s => s.id === id); }
-  async skill(p, n, txt, ts) { this.log(`${this.nm(p)}发动「${n}」${txt ? '：' + txt : ''}`, 'sk', {p: p.i, sk: n, to: (ts || []).map(t => t.i)}); await this.ev('skill', {p, n, txt: txt || '', ts: ts || []}); }
+  /* big：这次发动要演全屏特效。限定技发动写 'once'，觉醒写 'wake'，使命成功写 'won'，失败写 'lost'；之后跟着起作用的几次不写 */
+  async skill(p, n, txt, ts, big) { this.log(`${this.nm(p)}发动「${n}」${txt ? '：' + txt : ''}`, 'sk', {p: p.i, sk: n, to: (ts || []).map(t => t.i)}); await this.ev('skill', {p, n, txt: txt || '', ts: ts || [], ...(big ? {big} : {})}); }
   /* 自己起作用、不用问也不记一条“发动”的技能（锁定技、放牌、加标记）：只让台面显示一下。c 是相关的牌 */
   async note(p, n, txt, ts, c) { await this.ev('note', {p, n, txt: txt || '', ts: ts || [], c: c || null}); }
   /* 没有实体牌的“视为使用”：告诉界面这一段算哪张牌，结束后回到外面那张 */

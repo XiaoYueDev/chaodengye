@@ -11,6 +11,7 @@ for f in glob.glob(D+'/full/*.jpg'):
     elif n[:2]=='w-': a=a.resize({'w-map':(1200,900),'w-cut':(1200,750)}.get(n,(960,640)),3);q=74
     elif n[:2] in('l-','t-'): a=a.resize((480,480),3);q=78
     elif n[:2] in('v-','s-'): a=a.resize((1200,800),3);q=72
+    elif n[:2]=='e-': a=a.resize((1440,960),3);q=72
     elif n=='bg': a=a.resize((1920,round(1920*a.height/a.width)),3);q=70
     else: a=a.resize((288,400),3);q=80
     a.save(o,quality=q,method=6)
