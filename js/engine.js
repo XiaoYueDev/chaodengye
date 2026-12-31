@@ -241,7 +241,7 @@ class Game {
   async did(p, s, tone = 'gold', quick) { if (p.alive && !this.over) await this.ev('did', {p, s, tone, quick: !!quick}); }
   /* 不是从牌堆摸来的牌已经到手：画面上写“得 n 张”，verb 可换成“收回” */
   async got(p, n, verb = '得') { if (n > 0) await this.ev('draw', {p, n, verb}); }
-  async virtual(p, k, ts, f, nat) { await this.ev('virtual', {p, k, ts: ts.slice(), ...(nat ? {nat} : {})}); await this.all('seeVirtual', p, k); const r = await f(); await this.ev('shut'); return r; }
+  async virtual(p, k, ts, f, nat, cs) { await this.ev('virtual', {p, k, ts: ts.slice(), ...(nat ? {nat} : {})}); await this.all('seeVirtual', p, k, cs); const r = await f(); await this.ev('shut'); return r; }
   nm(p) { return `〔${p.n}〕`; }
   cn(c) { return `【${CD.KINDS[c.k].n}${c.nat ? '·' + CD.NAT[c.nat] : ''}】${c.ghost ? '' : CD.SUITS[c.s] + CD.rank(c.h)}`; }
   /* 虚拟牌：放进判定区时造一张，进弃牌堆时直接消失 */
@@ -531,7 +531,7 @@ class Game {
     if (await this.anyA(t, 'conjure', 'hit', title, {ai})) { if (!this.over) { this.log(`${this.nm(t)}视为打出【突袭】`); await this.ev('as', {p: t, k: 'hit'}); } return true; }
     await this.ev('none', {p: t, k: 'hit'}); return false;
   }
-  async attack(src, ts, o = {}) { o = {...o}; const r = await this.virtual(src, 'hit', ts, () => this.strike(src, ts, o), o.nat); await this.hitOver(src, o.ts, r); return r; }
+  async attack(src, ts, o = {}) { o = {...o}; const r = await this.virtual(src, 'hit', ts, () => this.strike(src, ts, o), o.nat, o.cards); await this.hitOver(src, o.ts, r); return r; }
   /* 一张突袭（包括视为使用的）整个结算结束后。ts 是最后还算数的目标，被取消的不在里面 */
   async hitOver(src, ts, res) { if (!this.over) await this.all('hitEnd', src, ts || [], (res || []).some(Boolean)); }
   async fanned(p) { return p.eq.w?.k === 'fan' && this.yes(p, '【赤羽扇】：将这张【突袭】变成火【突袭】？', () => true); }
@@ -541,7 +541,7 @@ class Game {
   async strike(src, ts, o = {}) {
     ts = o.ts = ts.filter(t => !this.barred(t, src)); if (!ts.length) return []; // onHitUse 里可以往 ts 加目标
     if (this.sole(ts)) { this.log(`${this.nm(ts[0])}不能成为唯一目标`); ts.length = 0; return []; }
-    const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, weak: 0, free: o.far === true, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
+    const res = [], w = () => src.eq.w?.k, all = {pierce: false, mute: false, weak: 0, real: !!(o.used || o.cards?.length), free: o.far === true, far: Array.isArray(o.far) ? o.far.slice() : []}; let dmg = 1 + (o.dmg || 0); if (src.t.edge === 1) { src.t.edge = 2; dmg++; }
     for (const s of src.sk.slice()) if (s.onHitUse && this.works(src, s, 'onHitUse')) dmg += await s.onHitUse(this, src, ts, all) || 0;
     let nat = o.nat !== undefined ? o.nat : o.cards?.length === 1 ? o.cards[0].nat : null; if (!nat && o.nat === undefined && await this.fanned(src)) nat = 'F'; // 实体牌在使用之前已经问过，o.nat 有值
     const col = o.cards?.length ? (o.cards.every(red) ? 'red' : o.cards.every(c => !red(c)) ? 'black' : null) : null;
