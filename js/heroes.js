@@ -1026,13 +1026,13 @@ function chase(G, p) {
 }
 add('cenzao', '岑凿', '凿冰人', '刺', '064', 4, '一下，两下，开了！', [
   {id: 'sever', n: '断月', tag: '触发', d: '出牌阶段限一次，当你使用【突袭】时，你可以根据此牌为你本阶段使用的第几张牌，执行对应效果：\n第一张：为此【突袭】额外指定任意名与你距离1以内的其他角色为目标。\n第二张：此【突袭】结算结束后，若此牌造成过伤害，你回复1点体力，若你未受伤，改为获得1点护盾。\n第三张及以后：此【突袭】无距离限制且无视防具，对体力值不大于2的角色造成的伤害+1。',
-    /* 数本阶段用过几张牌，「逐星」视为使用的也算，打出的不算。失效时也照数 */
-    keep: ['seeUse', 'seeVirtual'], seeUse(G, p, q, c, k, resp) { if (q === p && !resp) this.seeVirtual(G, p, q); }, seeVirtual(G, p, q) { if (q === p && G.cur === p && G.ph === 'play') { const x = p.v.ph ||= {}; x.n = (x.n || 0) + 1; } },
+    /* 数本阶段用过几张牌：要有实体牌，所以转化的算，视为使用的不算，打出的也不算。失效时也照数 */
+    keep: ['seeUse', 'seeVirtual'], seeVirtual(G, p, q, k, cs) { if (cs?.length) this.seeUse(G, p, q); /* 并蒂枪的两张牌 */ }, seeUse(G, p, q, c, k, resp) { if (q === p && !resp && G.cur === p && G.ph === 'play') { const x = p.v.ph ||= {}; x.n = (x.n || 0) + 1; } },
     badge: p => p.v.ph?.n && !p.v.ph.sever ? ['已用', p.v.ph.n] : null, say: p => `本阶段已经使用 ${p.v.ph.n} 张牌：下一张如果是【突袭】，「断月」按第${p.v.ph.n > 1 ? '三张及以后' : '二张'}算`,
     /* 下一张就是第三张或更后面，选目标时不看距离 */
     reach: (G, p) => G.cur === p && G.ph === 'play' && p.v.ph?.n >= 2 && !p.v.ph.sever,
     async onHitUse(G, p, ts, all) {
-      const x = p.v.ph, n = x?.n; if (G.cur !== p || G.ph !== 'play' || !n || x.sever) return 0;
+      const x = p.v.ph, n = x?.n; if (G.cur !== p || G.ph !== 'play' || !n || x.sever || !all.real) return 0; /* 视为使用的突袭不是第几张，不发动 */
       if (n === 1) { const l = G.others(p).filter(t => !ts.includes(t) && G.can(p, t) && G.dist(p, t) <= 1 && !G.barred(t, p)); if (!l.length) return 0;
         const add = await G.chooseTargets(p, {title: '「断月」第一张：为这张【突袭】额外指定距离 1 以内的哪些人？', list: l, min: 1, max: l.length, opt: true, ai: () => l.filter(t => G.att(p, t) >= .8 && G.soft(p, t))}); if (!add.length) return 0;
         x.sever = 1; await G.skill(p, '断月', '第一张，额外指定目标', add); ts.push(...add); return 0; }
