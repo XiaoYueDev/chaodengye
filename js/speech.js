@@ -81,11 +81,13 @@ function say(pr, ids, {pan = 0, late = 700, add = false} = {}) {
   const l = ids.map((id, i) => ({id, pr, pan, at: performance.now(), late: late + i * 6000})), t = P.ac.currentTime; if (cur && t < cur.end - .12) { if (pr < cur.pr || line.some(x => x.pr > pr) || pr === cur.pr && pr < 3 && t < cur.end - .45) return; /* 出牌接得很快时，让前一句说完，不要句句都只听见半截 */ if (add || pr === 4 && cur.pr === 4) { for (const x of l) x.late += 9000; line.push(...l); return; } stop(); } line = l; run();
 }
 const safe = f => (...a) => { try { return f(...a); } catch (e) { /* 语音失败不影响对局 */ } };
-CD.SPEECH = {score, skillLine, lines, stop: safe(stop),
+/* 刚才那件事配的台词的文字，全屏特效里显示 */
+let said = ''; const text = () => { const [k, n] = said.split('/'); return L?.[k]?.find(x => x[0] === n)?.[2] || ''; };
+CD.SPEECH = {text, score, skillLine, lines, stop: safe(stop),
   use(l) { L = l; }, reset(c) { last.clear(); down.clear(); turn = {}; act = null; if (c) clock = c; },
   ready: safe(ids => { ids = ids.filter(k => CD.HEROES[k]); lines(); for (const k of bufs.keys()) if (!ids.includes(k) && !/^[mfn]$/.test(k)) bufs.delete(k); ['n', 'm', 'f', ...ids].forEach(get); }),
   /* fast：快速模式只留技能和更要紧的 */
-  ev: safe((e, me, pan = 0, fast = false) => { if (!L) return; const r = score(e, me); if (r && !(fast && r[0] < 3)) say(r[0], r[1], {pan}); }),
+  ev: safe((e, me, pan = 0, fast = false) => { if (!L) return; const r = score(e, me); said = r ? r[1][0] : ''; if (r && !(fast && r[0] < 3)) say(r[0], r[1], {pan}); }),
   /* 登场那句：刚在选角色页听过就不重复 */
   enter: safe(id => { const t = performance.now(); if (met[0] === id && t - met[1] < 15000) return; met = [id, t]; say(4, [id + '/enter'], {late: 4000}); }),
   say: safe((ids, o) => say(4, [].concat(ids), {late: 4000, ...o}))};

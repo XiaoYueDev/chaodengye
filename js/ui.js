@@ -507,7 +507,7 @@ async function onEv(e) {
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
   const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
   else if (e.t === 'mark') ms = drawn === 'mark' ? ms || CD.PACE[e.over !== undefined ? 'over' : laid(e.p) ? 'put' : 'link'] : 0; else if (e.t === 'shut' && g.cur && (net ? net.name(g.cur.i) : was && was.src === me && g.cur === me)) ms = Math.min(ms, 350); // 自己的牌打完马上能接着出（联机时是任何一个真人，和服务器同步），画面过一会儿才变暗
-  render(); ms *= rate(); if (e.big && ms > 500) { if (!pinned) tipHide(); const h = hd(e.p); await CD.GRAND.play({kind: e.big, id: h.id, who: h.n, title: h.title, name: e.n, txt: e.txt.replace(/^(觉醒|使命成功|使命失败)，?/, ''), color: FAC[facOf(e.p)], ms}); } else if (ms) await wait(ms); if (!net) await reading(g);
+  render(); ms *= rate(); if (e.big && ms > 500) { if (!pinned) tipHide(); const h = hd(e.p); await CD.GRAND.play({kind: e.big, id: h.id, who: h.n, title: h.title, name: e.n, say: VO.text(), txt: e.txt.replace(/^(觉醒|使命成功|使命失败)，?/, ''), color: FAC[facOf(e.p)], ms}); } else if (ms) await wait(ms); if (!net) await reading(g);
 }
 /* 把一件事画到台面上 */
 const kept = e => /放/.test(e.txt) ? '放上' : '收下'; /* 技能把一张牌放到谁身上，或收到自己这里 */
