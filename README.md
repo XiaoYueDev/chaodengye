@@ -82,6 +82,7 @@ node test/rules.js        # 逐条核对规则和技能
 node test/touch.js        # 说明气泡的点按、长按和悬停，需要 playwright
 node test/tag.js          # 攻击掌灯人后自动标“熄”，和它的开关，需要 playwright
 node test/grand.js        # 限定技、觉醒技、使命技的全屏特效：字有没有出界、能不能点掉，需要 playwright
+node test/sword.js        # 「至尊」的红线和飞剑：次序、命中、闪开、收场，对局有没有变慢，需要 playwright
 node test/sim.js 300 8    # 电脑自己打 300 局八人局，查报错和牌数
 ```
 
