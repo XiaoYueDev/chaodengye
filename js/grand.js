@@ -20,7 +20,10 @@ const SCENES = {
   wuqiao: {wake: {art: 'wuqiao', fx: 'salt', move: 'pan', e: '#c4dcff', w: '#f4f9ff', k: '#4c5a74'}}, // 盐原上的大船，桅杆绑着红嫁衣
   yuexian: {wake: {art: 'yuexian', fx: 'hook', move: 'hit', e: '#ff5a78', w: '#ffeae6', k: '#643048'}}, // 飞钩咬住船舷
   wuyang: {once: {art: 'wuyang', fx: 'patches', move: 'spin', e: '#ffc070', w: '#fff5e0', k: '#5a4658'}}, // 五色补布、五样家伙
-  fuzai: {won: {art: 'fuzai-won', fx: 'papers', move: 'zoom', e: '#ffd890', w: '#fff8e4', k: '#6a4a34'}, lost: {art: 'fuzai-lost', fx: 'rain', move: 'sink', e: '#8ea6c0', w: '#e4ecf4', k: '#5c6a80'}} // 书箱里的卷子；榜上没有，灯还亮着
+  fuzai: {won: {art: 'fuzai-won', fx: 'papers', move: 'zoom', e: '#ffd890', w: '#fff8e4', k: '#6a4a34'}, lost: {art: 'fuzai-lost', fx: 'rain', move: 'sink', e: '#8ea6c0', w: '#e4ecf4', k: '#5c6a80'}}, // 书箱里的卷子；榜上没有，灯还亮着
+  jingkuan: {wake: {art: 'jingkuan', fx: 'flood', move: 'rise', e: '#8fd0ff', w: '#f0f9ff', k: '#3c5a74'}}, // 后山的塘满了，水漫过做闸板的那块匾
+  shachong: {once: {art: 'shachong', fx: 'shot', move: 'hit', e: '#ff8a34', w: '#fff0d2', k: '#7a3018'}}, // 三步短铳，一把铁砂
+  niebanjia: {wake: {art: 'niebanjia', fx: 'flags', move: 'zoom', e: '#ffc95c', w: '#fff6dc', k: '#5c3c5c'}} // 挂满小旗的货船，船头的拨浪鼓
 };
 /* 还没画自己底图的角色先用这四张通用的 */
 const PLAIN = {once: {art: 'once', fx: 'forge', move: 'zoom', e: '#ffb347', w: '#fff1c9', k: '#a8300c'}, wake: {art: 'wake', fx: 'salt', move: 'zoom', e: '#5fe0e6', w: '#e9fdff', k: '#3c5c66'}, won: {art: 'won', fx: 'steam', move: 'rise', e: '#ffc95c', w: '#fff1c9', k: '#5c4c34'}, lost: {art: 'lost', fx: 'washed', move: 'sink', e: '#8398a8', w: '#dde5ea', k: '#5c6a78'}};
@@ -49,6 +52,9 @@ const FX = {
   hook: F => [{s: 'beam', x: -.05, y: .25, tx: F.x - .02, ty: F.y - .02, c: '#c99a62', r: .012, at: .1, life: 1.4, d: .28}, ...[.38, .88].flatMap(t => many(26, () => sheet(F.x, F.y, pick(['#b87a44', '#8c5630', '#d9a066']), {vx: R(-.7, .7), vy: R(-.9, .2), g: 1.4, q: 4, r: R(.004, .012), spin: R(-12, 12), flip: 0, at: t, life: R(.6, 1.2)}))), ...many(40, () => ({s: 'line', x: R(-.5, .3), y: R(0, 1), vx: R(1.4, 2.6), vy: R(.1, .3), g: 0, r: R(.001, .003), c: pick(['#ff4a5c', '#b060ff', '#ffd0d8']), tail: .1, at: R(.1, 1.8), life: 1}))],
   patches: F => many(50, i => sheet(F.x, F.y, ['#d8413c', '#9350c8', '#3f78d8', '#e8a030', '#3f9c5c'][i % 5], {orb: R(.12, .62), ang: i / 50 * 6.283, w: 2.4, at: R(-.2, .5), life: 2.6, r: R(.014, .034)})),
   papers: F => many(40, () => sheet(F.x + R(-.1, .1), F.y + .25, pick(['#e8d8b4', '#d9c59a', '#f0e4c8']), {a: .6, vx: pick([-1, 1]) * R(.15, .5), vy: R(-1, -.4), at: R(0, 1.4)})),
+  flood: F => [...many(70, () => spray(F.x + R(-.25, .25), F.y + R(-.02, .1), R(-2.6, -.5), R(.3, .9), pick(['#ffffff', '#bfe6ff', '#7cc4ff']), {at: R(0, 1.4), g: 1.3, life: R(.8, 1.4), r: R(.0015, .004), tail: .03})), ...many(26, () => puff(F.x + R(-.4, .4), F.y + R(.1, .4), '#dff2ff', {vy: R(.02, .2), a: .16, at: R(-.4, 1.5)}))],
+  shot: F => [.12, .8].flatMap(t => [...many(60, () => spray(F.x, F.y + .04, R(0, 6.283), R(.5, 1.6), pick(['#ffd98a', '#ff8a34', '#fff2c8']), {at: t + R(0, .08), g: .3, life: R(.4, .9)})), ...many(8, () => puff(F.x + R(-.2, .2), F.y + R(-.1, .2), '#ffb478', {a: .16, at: t + R(0, .3), vy: R(-.2, -.05)}))]),
+  flags: F => many(46, i => sheet(F.x + R(-.2, .2), F.y + R(-.2, .2), ['#d8413c', '#e8b030', '#2fa398', '#8a50c0'][i % 4], {vx: pick([-1, 1]) * R(.2, .7), vy: R(-.5, .3), q: 2, r: R(.01, .026), at: R(-.1, 1.4)})),
   rain: F => [...rain(100), ...many(12, () => sheet(R(.2, 1), R(-.3, 0), '#d9d6cc', {vx: R(-.15, 0), vy: R(.3, .6), at: R(0, 1.2)}))]
 };
 const DRAW = {
