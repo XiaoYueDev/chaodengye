@@ -23,7 +23,9 @@ const SCENES = {
   fuzai: {won: {art: 'fuzai-won', fx: 'papers', move: 'zoom', e: '#ffd890', w: '#fff8e4', k: '#6a4a34'}, lost: {art: 'fuzai-lost', fx: 'rain', move: 'sink', e: '#8ea6c0', w: '#e4ecf4', k: '#5c6a80'}}, // 书箱里的卷子；榜上没有，灯还亮着
   jingkuan: {wake: {art: 'jingkuan', fx: 'flood', move: 'rise', e: '#8fd0ff', w: '#f0f9ff', k: '#3c5a74'}}, // 后山的塘满了，水漫过做闸板的那块匾
   shachong: {once: {art: 'shachong', fx: 'shot', move: 'hit', e: '#ff8a34', w: '#fff0d2', k: '#7a3018'}}, // 三步短铳，一把铁砂
-  niebanjia: {wake: {art: 'niebanjia', fx: 'flags', move: 'zoom', e: '#ffc95c', w: '#fff6dc', k: '#5c3c5c'}} // 挂满小旗的货船，船头的拨浪鼓
+  niebanjia: {wake: {art: 'niebanjia', fx: 'flags', move: 'zoom', e: '#ffc95c', w: '#fff6dc', k: '#5c3c5c'}}, // 挂满小旗的货船，船头的拨浪鼓
+  suifeng: {once: {art: 'suifeng', fx: 'caulk', move: 'hit', e: '#8fd4ff', w: '#eef9ff', k: '#3a5470'}}, // 舱里漏水，圆舱盖堵上去，沥青封住一圈
+  qinjie: {won: {art: 'qinjie-won', fx: 'ropes', move: 'zoom', e: '#8fd8ff', w: '#effaff', k: '#34506e'}, lost: {art: 'qinjie-lost', fx: 'frayed', move: 'sink', e: '#93a9bc', w: '#e4ecf2', k: '#5a6878'}} // 石桩上的结越挣越紧，船都拉住了；晒白的断绳，沉在水里的斧子
 };
 /* 还没画自己底图的角色先用这四张通用的 */
 const PLAIN = {once: {art: 'once', fx: 'forge', move: 'zoom', e: '#ffb347', w: '#fff1c9', k: '#a8300c'}, wake: {art: 'wake', fx: 'salt', move: 'zoom', e: '#5fe0e6', w: '#e9fdff', k: '#3c5c66'}, won: {art: 'won', fx: 'steam', move: 'rise', e: '#ffc95c', w: '#fff1c9', k: '#5c4c34'}, lost: {art: 'lost', fx: 'washed', move: 'sink', e: '#8398a8', w: '#dde5ea', k: '#5c6a78'}};
@@ -54,6 +56,9 @@ const FX = {
   papers: F => many(40, () => sheet(F.x + R(-.1, .1), F.y + .25, pick(['#e8d8b4', '#d9c59a', '#f0e4c8']), {a: .6, vx: pick([-1, 1]) * R(.15, .5), vy: R(-1, -.4), at: R(0, 1.4)})),
   flood: F => [...many(70, () => spray(F.x + R(-.25, .25), F.y + R(-.02, .1), R(-2.6, -.5), R(.3, .9), pick(['#ffffff', '#bfe6ff', '#7cc4ff']), {at: R(0, 1.4), g: 1.3, life: R(.8, 1.4), r: R(.0015, .004), tail: .03})), ...many(26, () => puff(F.x + R(-.4, .4), F.y + R(.1, .4), '#dff2ff', {vy: R(.02, .2), a: .16, at: R(-.4, 1.5)}))],
   shot: F => [.12, .8].flatMap(t => [...many(60, () => spray(F.x, F.y + .04, R(0, 6.283), R(.5, 1.6), pick(['#ffd98a', '#ff8a34', '#fff2c8']), {at: t + R(0, .08), g: .3, life: R(.4, .9)})), ...many(8, () => puff(F.x + R(-.2, .2), F.y + R(-.1, .2), '#ffb478', {a: .16, at: t + R(0, .3), vy: R(-.2, -.05)}))]),
+  caulk: F => [...many(70, () => ({s: 'line', x: R(-.1, 1.1), y: R(-.1, 1), vx: (F.x - .5) * .4 + R(-.5, .5), vy: R(.3, 1), g: 1, r: R(.0015, .004), c: pick(['#bfe6ff', '#ffffff', '#7cc4ff']), tail: .05, at: R(-.2, .5), life: R(.4, .8)})), ...many(80, () => spray(F.x, F.y, R(0, 6.283), R(.4, 1.1), pick(['#ffb050', '#ff8a34', '#fff2c8']), {at: .62 + R(0, .1), g: .5, life: R(.5, 1)})), ...[.62, .8, 1.05].map((at, i) => ({s: 'ring', x: F.x, y: F.y, c: i ? '#9fdcff' : '#ffb050', r: .008, v: .8, at, life: 1.2}))],
+  ropes: F => [...many(12, i => { const a = i / 12 * 6.283 + .2; return {s: 'beam', x: F.x + Math.cos(a) * 1.1, y: F.y + Math.sin(a) * 1.1, tx: F.x + Math.cos(a) * .08, ty: F.y + Math.sin(a) * .1, c: i % 3 ? '#8fd8ff' : '#c9a06a', r: i % 3 ? .004 : .008, at: .05 + i * .05, life: 1.3, d: .3}; }), ...many(80, () => spray(F.x, F.y, R(0, 6.283), R(.4, 1.3), pick(['#dff6ff', '#8fd8ff', '#ffffff']), {at: .85 + R(0, .12), g: .2, life: R(.5, 1.1)})), {s: 'ring', x: F.x, y: F.y, c: '#bfeaff', r: .009, v: .9, at: .85, life: 1.1}],
+  frayed: F => [...rain(80), ...many(26, () => sheet(F.x + R(-.25, .25), F.y + R(-.3, .1), pick(['#d8d2c0', '#bfe0f0', '#a89878']), {vx: R(-.12, .12), vy: R(.08, .3), q: 3, r: R(.003, .009), at: R(0, 1.3)}))],
   flags: F => many(46, i => sheet(F.x + R(-.2, .2), F.y + R(-.2, .2), ['#d8413c', '#e8b030', '#2fa398', '#8a50c0'][i % 4], {vx: pick([-1, 1]) * R(.2, .7), vy: R(-.5, .3), q: 2, r: R(.01, .026), at: R(-.1, 1.4)})),
   rain: F => [...rain(100), ...many(12, () => sheet(R(.2, 1), R(-.3, 0), '#d9d6cc', {vx: R(-.15, 0), vy: R(.3, .6), at: R(0, 1.2)}))]
 };
