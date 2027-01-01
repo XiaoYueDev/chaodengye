@@ -304,13 +304,6 @@ const drift = (G, p, q) => { const l = drifts(G, q), pal = q === p || G.att(p, q
   for (const [c, to, at] of l) { if (at === 'judge') { const k = jk(q.judge.find(j => j.c === c)), t = pal && k !== 'storm' && G.foes(p, to).sort((a, b) => G.moot(a, k) - G.moot(b, k))[0]; if (t) r.push([c, t, 9]); }
     else if (!pal && G.att(p, q) >= .8) { const t = to.includes(p) ? p : to.find(t => G.att(p, t) <= -.8); if (t && at === 'hand') r.push(['hand', t, 6]); else if (t && !(c.k === 'robe' && q.hp < q.max)) r.push([c, t, 4 + CD.EQV[c.k]]); } }
   return r.sort((a, b) => b[2] - a[2])[0]; };
-/* 「梦蝶」「兼爱」共用：p 移动 q 区域内的一张牌。自己的牌看着选，别人的手牌从背面抽。b 是电脑的打算 [牌（手牌写 'hand'）, 移给谁]。移成了返回 true */
-const haul = async (G, p, q, n, b) => { const l = drifts(G, q), t0 = `「${n}」：移动${q === p ? '你' : q.n}的哪张牌？`, hand = q.hand.slice(); let c; if (!l.length) return;
-  if (q === p) [c] = await G.chooseCards(p, {title: t0, list: l.map(x => x[0]), min: 1, ai: () => [b ? b[0] : G.cheap(p, l.map(x => x[0]))[0]]});
-  else { const eq = l.filter(x => x[2] !== 'hand').map(x => x[0]); c = await G.ask(p, {t: 'pick', title: t0, who: q, eq, hand: hand.length, ai: () => b ? b[0] : hand.length ? 'hand' : eq[0]}); if (!c || c === 'hand') c = hand[G.R() * hand.length | 0] || eq[0]; }
-  const x = l.find(x => x[0] === c); if (!x) return; const [, to, at] = x, name = at === 'hand' ? '一张手牌' : G.cn(c), t = await G.chooseTarget(p, `「${n}」：把${at === 'hand' ? '这张手牌' : G.cn(c)}移给谁？`, to, l => b && l.includes(b[1]) ? b[1] : at === 'judge' ? G.foes(p, l)[0] || l[0] : l.includes(p) ? p : G.pals(p).find(t => l.includes(t)) || l[0]);
-  if (await G.spared(t, p, n)) return; const j = q.judge.find(j => j.c === c); if (q !== p) { if (j) G.help(p, q, .8); else G.harm(p, q, .5); } if (t !== p) { if (j) G.harm(p, t, .7); else G.help(p, t, .4); }
-  await G.take(q, c, true); G.log(`${G.nm(p)}把${G.nm(q)}的${name}移到${G.nm(t)}的${j ? '判定区' : at === 'hand' ? '手牌' : '装备区'}`); if (!t.alive) G.bin(c); else if (j) t.judge.push(j); else if (at === 'hand') G.give(t, c); else t.eq[at] = c; await G.ev(j ? 'mark' : 'move', j ? {p: t} : {from: q, to: t, n: 1}); return true; };
 add('ancheng', '安澄', '醒茶掌柜', '辅', '007', 4, '喝完这杯，再说累不累。', [
   {id: 'dream', n: '梦蝶', tag: '触发', d: '每轮限一次，一名角色的回合开始时，你可以弃置一张牌，然后选择一项：\n①移动其区域内的一张牌至合法位置。\n②令其获得1点护盾。\n背水：减1点体力上限。',
     async seeStart(G, p, q) {
@@ -320,7 +313,12 @@ add('ancheng', '安澄', '醒茶掌柜', '辅', '007', 4, '喝完这杯，再说
       p.r.dream = 1; await G.note(p, '梦蝶', '弃置一张牌', [q]); await G.discard(p, [d]); if (!p.alive || !q.alive || G.over) return;
       const can = drifts(G, q).length, k = await G.choose(p, '「梦蝶」：选择一项', [...can ? [[1, `移动${who}区域内的一张牌`]] : [], [2, `令${who}获得 1 点护盾`], ...can ? [[3, '背水：减 1 点体力上限，两项都执行']] : []], () => { const b = best(); return !b ? 2 : pal && q.shield < 5 && p.max > 3 && p.hp < p.max - 1 ? 3 : 1; });
       await G.skill(p, '梦蝶', k === 1 ? `移动${who}的一张牌` : k === 2 ? `令${who}获得护盾` : '背水：减 1 点体力上限，两项都执行', [q]); if (k === 3) { await G.loseMax(p); if (!p.alive || G.over) return; } if (await G.spared(q, p, '梦蝶')) return;
-      if (k !== 2) await haul(G, p, q, '梦蝶', best());
+      if (k !== 2) { const l = drifts(G, q), b = best(), t0 = `「梦蝶」：移动${who}的哪张牌？`, hand = q.hand.slice(); let c;
+        if (l.length) { if (q === p) [c] = await G.chooseCards(p, {title: t0, list: l.map(x => x[0]), min: 1, ai: () => [b ? b[0] : G.cheap(p, l.map(x => x[0]))[0]]});
+          else { const eq = l.filter(x => x[2] !== 'hand').map(x => x[0]); c = await G.ask(p, {t: 'pick', title: t0, who: q, eq, hand: hand.length, ai: () => b ? b[0] : hand.length ? 'hand' : eq[0]}); if (!c || c === 'hand') c = hand[G.R() * hand.length | 0] || eq[0]; } }
+        const x = l.find(x => x[0] === c); if (x) { const [, to, at] = x, name = at === 'hand' ? '一张手牌' : G.cn(c), t = await G.chooseTarget(p, `「梦蝶」：把${at === 'hand' ? '这张手牌' : G.cn(c)}移给谁？`, to, l => b && l.includes(b[1]) ? b[1] : at === 'judge' ? G.foes(p, l)[0] || l[0] : l.includes(p) ? p : G.pals(p).find(t => l.includes(t)) || l[0]);
+          if (!await G.spared(t, p, '梦蝶')) { const j = q.judge.find(j => j.c === c); if (q !== p) { if (j) G.help(p, q, .8); else G.harm(p, q, .5); } if (t !== p) { if (j) G.harm(p, t, .7); else G.help(p, t, .4); }
+            await G.take(q, c, true); G.log(`${G.nm(p)}把${G.nm(q)}的${name}移到${G.nm(t)}的${j ? '判定区' : at === 'hand' ? '手牌' : '装备区'}`); if (j) t.judge.push(j); else if (at === 'hand') G.give(t, c); else t.eq[at] = c; await G.ev(j ? 'mark' : 'move', j ? {p: t} : {from: q, to: t, n: 1}); } } }
       if (k !== 1 && q.alive && !G.over) { if (q !== p) G.help(p, q, .5); await G.addShield(q, 1); }
     }},
   {id: 'awaken', once: 'woke', n: '天人', tag: '限定技', d: '限定技，出牌阶段，你可以弃置一至四张手牌并选择等量的角色，令其各复原角色牌并获得1点护盾，然后你获得这些角色判定区里的所有牌。',
@@ -1263,13 +1261,12 @@ add('qiaoqian', '乔牵', '牵线媒人', '辅', '071', 3, '这根线，先拴�
       for (const q of G.alive()) if (q.m.gua) { const l = q.m.gua.map(g => g.c); q.m.gua = null; G.disc.push(...l); G.log(`${G.nm(q)}身上的“卦”${l.map(c => G.cn(c)).join('、')}置入弃牌堆`); await G.ev('mark', {p: q}); } }}
 ], {sex: 'f'});
 
-/* 「兼爱」能移动的牌：手牌、装备、判定区里的都行（用户定的）。[牌, 能移到的人, 位置, 现在在谁那里] */
-const moves = G => G.alive().flatMap(q => drifts(G, q).map(x => [...x, q]));
-/* 电脑移哪张最划算：[牌（别人的手牌写 'hand'）, 移给谁, 值几分, 谁的]。移自己的多摸两张，自己的武器还换 1 点护盾 */
-const nudge = (G, p) => { const r = [], cheap = G.cheap(p, p.hand)[0]; for (const [c, to, at, q] of moves(G)) { const own = q === p, pal = own || G.att(p, q) <= -.8, foe = G.att(p, q) >= .8, f = G.foes(p, to), a = G.pals(p).find(t => to.includes(t));
-    if (at === 'hand') { if (own) { if (a && c === cheap) r.push([c, a, 3, q]); } else if (foe && c === q.hand[0]) r.push(['hand', p, 2.2, q]); continue; }
-    if (at === 'judge') { const k = jk(q.judge.find(j => j.c === c)), t = f.find(t => !G.moot(t, k)); if (pal && k !== 'storm' && t) r.push([c, t, 5 + (own ? 3 : 0), q]); continue; }
-    const v = CD.EQV[c.k], gain = own ? 3 + (at === 'w' ? 1 : 0) : 0; if (own) { if (a) r.push([c, a, gain, q]); else r.push([c, to.find(t => !f.includes(t)) || to[0], gain - v * .6, q]); } else if (foe && !(c.k === 'robe' && q.hp < q.max)) { if (to.includes(p)) r.push([c, p, v * 1.3, q]); else if (a) r.push([c, a, v, q]); } }
+/* 「兼爱」能移动的牌：场上的装备和判定区里的牌，不含手牌。[牌, 能移到的人, 位置, 现在在谁那里] */
+const moves = G => G.alive().flatMap(q => drifts(G, q).filter(x => x[2] !== 'hand').map(x => [...x, q]));
+/* 电脑移哪张最划算：[牌, 移给谁, 值几分]。移自己的多摸两张，自己的武器还换 1 点护盾 */
+const nudge = (G, p) => { const r = []; for (const [c, to, at, q] of moves(G)) { const own = q === p, pal = own || G.att(p, q) <= -.8, foe = G.att(p, q) >= .8, f = G.foes(p, to), a = G.pals(p).find(t => to.includes(t));
+    if (at === 'judge') { const k = jk(q.judge.find(j => j.c === c)), t = f.find(t => !G.moot(t, k)); if (pal && k !== 'storm' && t) r.push([c, t, 5 + (own ? 3 : 0)]); continue; }
+    const v = CD.EQV[c.k], gain = own ? 3 + (at === 'w' ? 1 : 0) : 0; if (own) { if (a) r.push([c, a, gain]); else r.push([c, to.find(t => !f.includes(t)) || to[0], gain - v * .6]); } else if (foe && !(c.k === 'robe' && q.hp < q.max)) { if (to.includes(p)) r.push([c, p, v * 1.3]); else if (a) r.push([c, a, v]); } }
   return r.sort((a, b) => b[2] - a[2])[0]; };
 /* 电脑：不打「重炮」的话，这个出牌阶段大约能换来多少（按伤害折算） */
 const phaseWorth = (G, p) => { let v = 0, hit = 0; for (const c of p.hand) { const k = G.kind(p, c); if (k === 'hit') { if (!hit && prey(G, p, near(G, p), c).length) { hit = 1; v += .8; } } else if (k === 'dodge' || k === 'clear' || !G.usable(p, c)) continue; else v += {dig: 1.3, snatch: 1.1, toss: .8, duel: .8, blaze: .4, market: .8, fog: 1, famine: .9, soup: 1.5, tide: .8, din: .8, salve: .8, cable: .4, borrow: .4, lantern: .5}[k] || (KINDS[k].type === 'e' && !p.eq[KINDS[k].slot] ? .7 : 0); }
@@ -1290,10 +1287,10 @@ add('suifeng', '隋封', '封舱匠', '法', '072', 4, '漏不了，我堵着呢
       const t = own.get(c); if (t !== p) { if (await G.spared(t, p, '非攻')) return; G.harm(p, t, .5); } G.log(`${G.nm(p)}获得${t === p ? '自己' : G.nm(t)}的${G.cn(c)}`); await G.steal(p, t, c); await G.ev('move', {from: t, to: p, n: 1}); }},
   {id: 'goodwill', n: '兼爱', tag: '势力技', fac: '辅', d: '辅势力技，当你对其他角色造成伤害时，你可以防止此伤害并移动场上的一张牌。若你以此法移动了你区域内的牌，你摸两张牌。当你失去装备区里的武器牌后，你获得1点护盾。',
     async dealing(G, p, t, n) { if (CD.facOf(p) !== '辅') return; const best = () => nudge(G, p), l = moves(G);
-      if (!await G.yes(p, `「兼爱」：防止对${t.n}的 ${n} 点伤害${l.length ? '，改为移动一张牌？手牌、装备、判定区里的都可以' : '？现在没有能移动的牌'}`, () => { const a = G.att(p, t); if (a <= -.8) return true; const b = best(), v = b ? b[2] : 0, d = n * 2.6 + (t.hp + t.shield <= n ? 7 : t.hp + t.shield <= n + 1 ? 1 : 0); G.hint(`移动约值 ${v.toFixed(1)}，伤害约值 ${d.toFixed(1)}`); return v > d; })) return;
-      await G.skill(p, '兼爱', `防止对${t.n}的伤害`, [t]); G.help(p, t, .5); if (!l.length) return true;
-      const b = best(), q = await G.chooseTarget(p, '「兼爱」：移动谁的牌？移自己的，就摸两张牌。不移也已防止伤害。', [...new Set(l.map(x => x[3]))], l => b ? b[3] : null, true); if (!q || q !== p && await G.spared(q, p, '兼爱')) return true;
-      if (await haul(G, p, q, '兼爱', b) && q === p && p.alive) await G.draw(p, 2); return true; },
+      if (!await G.yes(p, `「兼爱」：防止对${t.n}的 ${n} 点伤害${l.length ? '，改为移动场上的一张牌' : '？现在场上没有能移动的牌'}${l.length ? '？' : ''}`, () => { const a = G.att(p, t); if (a <= -.8) return true; const b = best(), v = b ? b[2] : 0, d = n * 2.6 + (t.hp + t.shield <= n ? 7 : t.hp + t.shield <= n + 1 ? 1 : 0); G.hint(`移动约值 ${v.toFixed(1)}，伤害约值 ${d.toFixed(1)}`); return v > d; })) return;
+      await G.skill(p, '兼爱', `防止对${t.n}的伤害`, [t]); G.help(p, t, .5); if (!l.length) return true; const b = best(), [c] = await G.chooseCards(p, {title: '「兼爱」：移动场上的哪张牌？移自己的，就摸两张牌。', list: l.map(x => x[0]), by: l.map(x => x[3] === p ? '你' : x[3].n), min: 1, max: 1, opt: true, ai: () => [b ? b[0] : l[0][0]]}); if (!c) return true;
+      const [, to, at, q] = l.find(x => x[0] === c), d = await G.chooseTarget(p, `「兼爱」：把${G.cn(c)}移给谁？`, to, l => b && l.includes(b[1]) ? b[1] : l[0]); if (!d || q !== p && await G.spared(q, p, '兼爱') || d !== p && await G.spared(d, p, '兼爱')) return true;
+      const j = q.judge.find(j => j.c === c); if (q !== p) { if (j) G.help(p, q, .8); else G.harm(p, q, .5); } if (d !== p) { if (j) G.harm(p, d, .7); else G.help(p, d, .4); } await G.take(q, c, true); G.log(`${G.nm(p)}把${G.nm(q)}的${G.cn(c)}移到${G.nm(d)}的${j ? '判定区' : '装备区'}`); if (!d.alive) G.bin(c); else if (j) d.judge.push(j); else d.eq[at] = c; await G.ev(j ? 'mark' : 'move', j ? {p: d} : {from: q, to: d, n: 1}); if (q === p) await G.draw(p, 2); return true; },
     async lostEq(G, p, c, s) { if (s !== 'w' || CD.facOf(p) !== '辅') return; await G.note(p, '兼爱', '失去武器，获得 1 点护盾'); await G.addShield(p, 1); }}
 ]);
 
