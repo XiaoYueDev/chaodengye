@@ -94,7 +94,7 @@ add('wenbo', '温伯', '巷尾粥铺', '辅', '039', 3, '欠的不是钱，是�
           if (await G.spared(q, p, '胡笳')) break;
           const eq = q.hand.filter(c => KINDS[c.k].type === 'e').concat(G.eqs(q)), l = left > 0 && q.hand.length ? G.others(q).filter(z => z !== p && !seen.includes(z) && G.inR(q, z)) : [], o = []; if (eq.length) o.push([1, '交给' + p.n + '一张装备牌']); o.push([2, '失去 1 点体力']); if (l.length) o.push([3, '弃一张手牌，转给别人']);
           const k = await G.choose(q, `${p.n}的「胡笳」：选择一项`, o, () => l.length && G.foes(q, l).length ? 3 : eq.length && (q.hp <= 3 || G.att(q, p) < 0) ? 1 : q.hp > 1 || !l.length ? eq.length ? 1 : 2 : 3);
-          if (k === 1) { const [e] = await G.chooseCards(q, {title: '「胡笳」：交出哪张装备牌？', list: eq, min: 1, ai: () => [G.cheap(q, eq)[0]]}); await G.steal(p, q, e); G.log(`${G.nm(q)}交出${G.cn(e)}`); await G.ev('move', {from: q, to: p, n: 1}); break; }
+          if (k === 1) { const [e] = await G.chooseCards(q, {title: '「胡笳」：交出哪张装备牌？', list: eq, min: 1, ai: () => [G.cheap(q, eq)[0]]}); await G.steal(p, q, e); G.log(`${G.nm(q)}交出${G.cn(e)}`); await G.ev('move', {from: q, to: p, n: 1, k: e.k}); break; }
           if (k !== 3) { await G.loseHp(q, 1, p); break; }
           const [c, r] = await G.chooseGive(q, {title: '「胡笳」：弃一张手牌，转给谁？', list: q.hand, to: l, say: '弃置#，转给@。', ai: () => [G.cheap(q, q.hand)[0], G.foes(q, l)[0] || l[0]]}); await G.discard(q, [c]); left--; seen.push(r); q = r; await G.ev('skill', {p, n: '胡笳', ts: [q]}); } },
       ai(G, p) { const t = G.foes(p, near(G, p))[0], c = cheapest(G, p, () => true, p.hand.length > p.hp ? 8 : 4.6); return t && c && {score: 30, cards: [c], targets: [t]}; }}},
