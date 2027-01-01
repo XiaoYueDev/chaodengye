@@ -17,7 +17,9 @@ function pack(x, open = true) {
   if (Array.isArray(x)) return x.map(y => pack(y, open) ?? null);
   if (typeof x === 'object') { const o = {}; for (const k in x) { const v = pack(x[k], open); if (v !== undefined) o[k] = v; } return o; }
 }
-const bag = (b, own) => { const o = {}; for (const k in b) { if (k === 'known') continue; /* 「射击」放回牌堆顶的牌，只给电脑用，不发出去 */ const v = pack(b[k], own || OPEN.has(k)); if (v !== undefined) o[k] = v; } return o; };
+/* 只给规则和电脑用的记录，谁都不发：「射击」放回牌堆顶的牌、弃牌阶段弃掉的牌、「无悔」成功时用的那张牌。后两样洗回牌堆后还会留到回合结束 */
+const INNER = new Set(['known', 'dropped', 'wonBy']);
+const bag = (b, own) => { const o = {}; for (const k in b) { if (INNER.has(k)) continue; const v = pack(b[k], own || OPEN.has(k)); if (v !== undefined) o[k] = v; } return o; };
 /* 座位 i 的玩家现在能看到的全部内容 */
 function view(G, i) {
   const all = !!G.over;
