@@ -87,6 +87,7 @@ node test/porridge.js     # 「胡笳」的粥碗和热气：次序、能传给�
 node test/shield.js       # 「盾甲」的铜盾：立在谁跟前、谁打谁、打中和闪开、收场，需要 playwright
 node test/hat.js          # 「晚云」「霜叶」的帽子：飞到谁那里、挡下和没挡下、额外出牌从哪里算、收场，需要 playwright
 node test/drum.js         # 「千锋」的拨浪鼓：敲到谁、谁算摸牌、数对张数、收场，需要 playwright
+node test/props.js        # 雷大筒的烟花、夏萤的萤火虫、白渡的木桨、常叙的红封，需要 playwright
 node test/sim.js 300 8    # 电脑自己打 300 局八人局，查报错和牌数
 ```
 
