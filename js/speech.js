@@ -15,6 +15,7 @@ const PICK = {
   天翔: x => /闪身/.test(x) ? 2 : /暖汤|姜酒/.test(x) ? 3 : 1, 龙鸣: x => /展示/.test(x) ? 1 : /扣下/.test(x) ? 2 : /亮出/.test(x) ? 3 : 4,
   霸道: x => /背水/.test(x) ? 3 : /摸一张/.test(x) ? 2 : 1, 千锋: x => /鼓噪/.test(x) ? 2 : 1, 御战: x => /令.*获得/.test(x) ? 1 : 2, 王权: x => /剑为攻/.test(x) ? 1 : /剑为盾/.test(x) ? 2 : 3,
   强化: x => { const m = /弃置 (\d) 张.*距离是 (\d+)/.exec(x); return m && m[1] !== m[2] && m[1] !== '3' ? 2 : 1; },
+  临卦: x => /称为/.test(x) ? 1 + (turn.临卦 = +!turn.临卦) : 0, 夺命: x => /用一张/.test(x) ? 1 : /视为/.test(x) ? 2 : 0, 操纵: x => /成功/.test(x) ? 1 : /失败/.test(x) ? 2 : 0, // 0 是这一次不说话
   断月: x => /第一张/.test(x) ? 1 : /第二张/.test(x) ? 2 : 3,
   日蚀: x => /受到/.test(x) ? 2 : 1, 拨云: x => /升到/.test(x) ? 3 : 1 + (turn.拨云 = +!turn.拨云), 逆转: x => /消耗 (\d)/.exec(x)?.[1],
   二天: x => /下一张/.test(x) ? 2 : 1, 忍蜂: x => /不再是目标/.test(x) ? 3 : /移去/.test(x) ? 2 : 1, 扶桑: x => /交给/.test(x) ? 2 : /获得/.test(x) ? 3 : 1};
@@ -23,7 +24,7 @@ let owner = null;
 const own = n => { if (!owner) { owner = {}; for (const h of Object.values(CD.HEROES)) for (const s of h.skills) owner[s.n] ||= [h.id, s.id]; } return owner[n.split('·')[0]]; };
 const next = (k, id) => { const l = L && L[k] ? L[k].filter(x => x[0].startsWith(id + '-')) : []; if (!l.length) return ''; const i = turn[k + id] = ((turn[k + id] ?? -1) + 1) % l.length; return `${k}/${l[i][0]}`; };
 /* 同族几个人共用一个技能时，谁发动就用谁的声音 */
-function skillLine(n, txt = '', p = null) { let o = own(n); if (!o) return ''; const s = p && !p.veil && p.h.skills.find(s => s.n === n); if (s && has(p.h.id, s.id + '-1')) o = [p.h.id, s.id]; const i = SUB[n] || PICK[n]?.(txt || ''); return i && has(o[0], `${o[1]}-${i}`) ? `${o[0]}/${o[1]}-${i}` : next(...o); }
+function skillLine(n, txt = '', p = null) { let o = own(n); if (!o) return ''; const s = p && !p.veil && p.h.skills.find(s => s.n === n); if (s && has(p.h.id, s.id + '-1')) o = [p.h.id, s.id]; const i = SUB[n] || PICK[n]?.(txt || ''); if (i === 0) return ''; return i && has(o[0], `${o[1]}-${i}`) ? `${o[0]}/${o[1]}-${i}` : next(...o); }
 /* 隔一阵才说一次的话：平时不弹发动提示的技能、受伤的叫声 */
 const rest = (k, s) => { const t = clock(); if (t - (last.get(k) ?? -99) < s) return false; last.set(k, t); return true; };
 const quiet = (p, n) => { const s = own(n); return !p.veil && s && p.h.id === s[0] && p.sk.some(x => x.n === n) && rest('sk' + n, 24); };
