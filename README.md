@@ -86,6 +86,7 @@ node test/sword.js        # 「至尊」的红线和飞剑：次序、命中、�
 node test/porridge.js     # 「胡笳」的粥碗和热气：次序、能传给谁、两种结局、收场，需要 playwright
 node test/shield.js       # 「盾甲」的铜盾：立在谁跟前、谁打谁、打中和闪开、收场，需要 playwright
 node test/hat.js          # 「晚云」「霜叶」的帽子：飞到谁那里、挡下和没挡下、额外出牌从哪里算、收场，需要 playwright
+node test/drum.js         # 「千锋」的拨浪鼓：敲到谁、谁算摸牌、数对张数、收场，需要 playwright
 node test/sim.js 300 8    # 电脑自己打 300 局八人局，查报错和牌数
 ```
 
