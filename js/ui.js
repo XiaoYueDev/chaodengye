@@ -399,6 +399,16 @@ $('btnSpeed').onclick = () => { opt.speed = (opt.speed + 1) % 3; store.set('opt'
 const setTag = v => { opt.tag = v; store.set('opt', opt); setBtns(); };
 $('btnTag').onclick = () => setTag(opt.tag === false);
 $('btnMute').onclick = $('btnSound').onclick = () => { opt.sound = !opt.sound; SND.init(); SND.set(opt.sound); store.set('opt', opt); setBtns(); };
+/* 鼠标样式：首页右上角和对局顶栏各有一个入口，只在用鼠标的设备上出现 */
+const MS = CD.MOUSE, PTR = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4v21l5.5-5 3.6 8 3.6-1.6-3.6-7.8H25z" fill="#fff" stroke="#14262b" stroke-width="2" stroke-linejoin="round"/></svg>`, ptrArt = k => MS.SETS[k] ? MS.svg(k) : PTR;
+const setPtr = () => { const k = opt.ptr ?? 'arrow'; $('btnMouse').innerHTML = $('btnPtr').innerHTML = ptrArt(k); MS.use(k); };
+function pointers() {
+  modal(head('鼠标样式') + `<div class="ptrs">${[...Object.entries(MS.SETS), ['', ['系统鼠标', 0, '不换图案']]].map(([k, [n, , d]]) => `<button data-v="${k}"><span class="pa">${ptrArt(k)}</span><b>${n}</b><small>${d}</small>${k ? `<span class="ps">${[...'phtn'].map(s => MS.svg(k, s)).join('')}</span>` : ''}</button>`).join('')}</div><div class="tgr">${ic('play')}<b>点击水波</b><div class="seg"><button data-v="1">开</button><button data-v="">关</button></div></div>`);
+  const a = [...$('sheet').querySelectorAll('.ptrs button')], w = [...$('sheet').querySelectorAll('.tgr button')], on = () => { for (const b of a) b.setAttribute('aria-pressed', b.dataset.v === (opt.ptr ?? 'arrow')); for (const b of w) { const x = !!b.dataset.v === !!opt.wave; b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', x); } }; on();
+  for (const b of a) b.onclick = () => { opt.ptr = b.dataset.v; store.set('opt', opt); setPtr(); on(); }; for (const b of w) b.onclick = () => { opt.wave = !!b.dataset.v; store.set('opt', opt); on(); };
+}
+$('btnMouse').onclick = $('btnPtr').onclick = pointers; setPtr(); if (MS.mq.addEventListener) MS.mq.addEventListener('change', setPtr);
+addEventListener('pointerdown', e => { if (opt.wave && e.pointerType === 'mouse' && e.button === 0) MS.wave(e.clientX, e.clientY); }, true);
 $('btnAuto').onclick = () => { auto = !auto; setBtns(); if (auto && req) answer(req.ai ? req.ai() : req.none ?? null); };
 
 /* ---------- 开局 ---------- */
