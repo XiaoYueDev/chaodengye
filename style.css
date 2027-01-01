@@ -490,7 +490,7 @@ h1,h2,h3,p{margin:0}
 @media(max-width:350px){.lib #setup{font-size:0}.lib #setup button{font-size:12px}}
 
 /* 全屏特效（js/grand.js）：限定技、觉醒技、使命技。--t 是整段时长，--e、--w、--k 是主色、字色、字后面的暗色，由角色的画面定；m- 开头的类是底图怎么动 */
-#sword,#porridge,#shield,#hat,#drum{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:14}
+#sword,#porridge,#shield,#hat,#drum,#props{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:14}
 #grand{position:fixed;inset:0;z-index:19;overflow:hidden;background:#060f13;cursor:var(--cp,pointer);user-select:none;-webkit-user-select:none;animation:gall var(--t) both}@keyframes gall{0%{opacity:0}6%,86%{opacity:1}to{opacity:0}}
 #grand>*{position:absolute}.gbg,#grand canvas,.gshade,.gflash{inset:0;width:100%;height:100%}.gbg{object-fit:cover;object-position:50% 40%;animation:gbg var(--t) cubic-bezier(.1,.8,.3,1) both}@keyframes gbg{from{transform:scale(1.5)}22%{transform:scale(1.08)}to{transform:none}}
 .m-sink .gbg{animation-name:msink}@keyframes msink{from{transform:scale(1.02);filter:brightness(2.2)}16%{filter:none}to{transform:scale(1.1) translateY(1.5%)}}
