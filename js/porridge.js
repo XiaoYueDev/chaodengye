@@ -16,16 +16,17 @@ function spot(p) {
 }
 /* 一段动作。后面还有动作排着时快进，不落在对局后面；这一次已经收掉了就停在半路 */
 const tick = (ms, f) => { const me = st; if (!me) return new Promise(() => {}); if (calm) { f(1); return Promise.resolve(); } const d = ms * me.rate() * (me.n > 1 ? .5 : 1), t0 = performance.now(); return new Promise(r => { const go = now => { if (st !== me) return; const t = Math.max(0, Math.min(1, (now - t0) / d)); f(t); if (t < 1) requestAnimationFrame(go); else r(); }; requestAnimationFrame(go); }); };
+const snd = (k, x) => CD.AUDIO.fx(k, x, st.rate());
 const queue = f => { const me = st; me.n++; me.q = me.q.then(() => st === me ? f() : null).then(() => { me.n--; }); };
 /* 推过去：起步往后一让，到了轻轻一晃 */
 function slide(p) {
-  let to = spot(p); const s = st.s, a = {x: s.x, y: s.y}, dx = to.x - a.x, dy = to.y - a.y, d = Math.sign(dx || 1), bend = (wide() ? -.1 : -.18) * d; s.go = true; st.on = null;
+  let to = spot(p); const s = st.s; snd('debt-push', (s.x + to.x) / 2); const a = {x: s.x, y: s.y}, dx = to.x - a.x, dy = to.y - a.y, d = Math.sign(dx || 1), bend = (wide() ? -.1 : -.18) * d; s.go = true; st.on = null;
   return tick(Math.min(640, 400 + Math.hypot(dx, dy) * .3), t => { to = spot(p); const c = {x: (a.x + to.x) / 2 - dy * bend, y: (a.y + to.y) / 2 + dx * bend}, e = t < .16 ? -Math.sin(t / .16 * Math.PI) * .03 : io((t - .16) / .84), u = 1 - e; s.x = u * u * a.x + 2 * u * e * c.x + e * e * to.x; s.y = u * u * a.y + 2 * u * e * c.y + e * e * to.y; s.r = Math.sin(Math.max(0, e) * Math.PI) * .2 * d; })
     .then(() => { s.go = false; st.on = p; return tick(190, t => { s.r = -Math.sin(t * TAU) * .09 * (1 - t) * d; }); });
 }
 async function arrive(t, near, left) { st.near = []; st.left = null; await slide(t); st.at.push(t); st.left = left; st.near = near; st.nearT = performance.now(); }
-async function drink() { const s = st.s; st.near = []; st.left = null; await tick(460, e => { const u = Math.sin(e * Math.PI); s.lift = u * .2; s.r = u * .62; s.full = 1 - io(Math.min(1, e * 1.5)); }); await leave(700); }
-async function pay(k) { const s = st.s; st.near = []; st.left = null; s.gift = k; await tick(260, e => { s.ga = out(e); }); await slide(st.p); await leave(350); }
+async function drink() { const s = st.s; snd('debt-drink', s.x); st.near = []; st.left = null; await tick(460, e => { const u = Math.sin(e * Math.PI); s.lift = u * .2; s.r = u * .62; s.full = 1 - io(Math.min(1, e * 1.5)); }); await leave(700); }
+async function pay(k) { const s = st.s; st.near = []; st.left = null; s.gift = k; snd('debt-pay', s.x); await tick(260, e => { s.ga = out(e); }); await slide(st.p); await leave(350); }
 async function leave(ms) { const me = st; await tick(ms, () => {}); await tick(420, e => { me.al = 1 - e; }); if (st === me) stop(); }
 
 /* ---------- 每帧 ---------- */

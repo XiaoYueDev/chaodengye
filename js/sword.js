@@ -31,6 +31,7 @@ const home = p => { const b = box(p); return {x: b.left + b.width / 2, y: b.top 
 
 /* 一段动作。后面还有动作排着时快进，不落在对局后面；这一次已经收掉了就停在半路 */
 const tick = (ms, f) => { const me = st; if (!me) return new Promise(() => {}); if (calm) { f(1); return Promise.resolve(); } const d = ms * me.rate() * (me.n > 1 ? .45 : 1), t0 = performance.now(); return new Promise(r => { const go = now => { if (st !== me) return; const t = Math.max(0, Math.min(1, (now - t0) / d)); f(t); if (t < 1) requestAnimationFrame(go); else r(); }; requestAnimationFrame(go); }); };
+const snd = (k, x) => CD.AUDIO.fx(k, x, st.rate());
 const queue = f => { const me = st; me.n++; me.q = me.q.then(() => st === me ? f() : null).then(() => { me.n--; }); };
 /* 沿弧线飞：剑头跟着线转，快到时再摆成悬着的角度 */
 function fly(to, ms, bend) {
@@ -38,18 +39,18 @@ function fly(to, ms, bend) {
   return tick(ms, t => { const e = io(t), u = 1 - e, h = Math.atan2(u * (c.y - a.y) + e * (to.y - c.y), u * (c.x - a.x) + e * (to.x - c.x)); s.x = u * u * a.x + 2 * u * e * c.x + e * e * to.x; s.y = u * u * a.y + 2 * u * e * c.y + e * e * to.y; s.a = t < .2 ? turn(a.a, h, t / .2) : t > .7 ? turn(h, to.a, (t - .7) / .3) : h; }).then(() => { s.bob = true; s.tr = false; });
 }
 async function aim(t) {
-  const s = st.s, q = poise(t), d = Math.hypot(q.x - s.x, q.y - s.y), o = {...s}; if (d > L * .6) return fly(q, Math.min(620, 380 + d * .35), q.x > s.x ? -.2 : .2);
+  const s = st.s, q = poise(t), d = Math.hypot(q.x - s.x, q.y - s.y), o = {...s}; if (d > L * .6) { snd('supreme-fly', s.x); return fly(q, Math.min(620, 380 + d * .35), q.x > s.x ? -.2 : .2); }
   s.bob = false; await tick(420, e => { const u = Math.sin(e * Math.PI) * L * .55; s.a = turn(o.a, q.a, e); s.x = lerp(o.x, q.x, e) - Math.cos(q.a) * u; s.y = lerp(o.y, q.y, e) - Math.sin(q.a) * u; }); s.bob = true; // 还是这个人：往后一收，再指上去
 }
 async function hit(t) {
   const me = st, s = st.s, q = poise(t), f = q.f, c = Math.cos(q.a), d = Math.sin(q.a), o = {...s}; s.bob = false; s.tr = true;
-  await tick(70, e => { s.x = o.x - c * L * .2 * out(e); s.y = o.y - d * L * .2 * out(e); }); const b = {...s}; await tick(90, e => { s.x = lerp(b.x, f.x + c * L * .2, e * e); s.y = lerp(b.y, f.y + d * L * .2, e * e); }); s.tr = false;
+  await tick(70, e => { s.x = o.x - c * L * .2 * out(e); s.y = o.y - d * L * .2 * out(e); }); const b = {...s}; await tick(90, e => { s.x = lerp(b.x, f.x + c * L * .2, e * e); s.y = lerp(b.y, f.y + d * L * .2, e * e); }); s.tr = false; snd('supreme-hit', f.x);
   me.marks.push({p: t, t: performance.now() / 1000 + .12}); if (!calm) { me.fl.push({x: f.x, y: f.y, t: 0}); for (let i = 0; i < 14; i++) { const a = R(0, TAU), v = R(.6, 2.6) * L; me.bits.push({x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - L, r: R(.04, .1) * L, q: R(1.2, 1.8), sp: R(-9, 9), c: ['#fff6e2', '#f0dfba', '#fffdf6'][i % 3], t: 0, life: R(.5, .95)}); } }
   await tick(120, () => {}); await fly({...q, x: q.x - c * L * .25, y: q.y - d * L * .25}, 240, 0);
 }
 /* 贴着牌边擦过去，没碰到人，再掉头绕回来 */
 async function miss(t) {
-  const s = st.s, q = poise(t), o = {...s}, z = {x: q.f.x - q.side * q.f.b.width * .78, y: q.f.y + L * .55}, h = Math.atan2(z.y - o.y, z.x - o.x); s.bob = false; s.tr = true;
+  const s = st.s, q = poise(t), o = {...s}, z = {x: q.f.x - q.side * q.f.b.width * .78, y: q.f.y + L * .55}, h = Math.atan2(z.y - o.y, z.x - o.x); s.bob = false; s.tr = true; snd('supreme-miss', q.f.x);
   await tick(200, e => { s.x = lerp(o.x, z.x, e); s.y = lerp(o.y, z.y, e * e); s.a = turn(o.a, h, Math.min(1, e * 2)); }); await fly(q, 420, q.side * .9);
 }
 
@@ -85,7 +86,7 @@ function begin(G, e, seat, rate) {
   stop(); const p = e.p, d = /逆/.test(e.txt) ? 1 : -1, n = G.ps.length, ps = []; for (let i = e.ts[0].i; G.ps[i] !== p && ps.length < n; i = (i + d + n) % n) if (G.ps[i].alive) ps.push(G.ps[i]);
   if (!cv) { cv = document.createElement('canvas'); cv.id = 'sword'; cv.setAttribute('aria-hidden', 'true'); x = cv.getContext('2d'); art = sprite(); } document.body.append(cv); size(); addEventListener('resize', size);
   st = {p, ps, seat, rate, t: null, done: new Set(), missed: true, open: calm ? 1 : 0, al: 1, bits: [], fl: [], marks: [], deep: 0, n: 0, q: Promise.resolve(), s: null}; const h = home(p), s = st.s = {...h, y: h.y + L * 1.05, al: 0, tail: [], bob: false, tr: false}; last = performance.now(); raf = requestAnimationFrame(frame);
-  tick(760, e => { st.open = io(e); }); queue(() => tick(520, e => { s.al = Math.min(1, e * 3); s.y = h.y + L * 1.05 * (1 - out(e)); }).then(() => { s.bob = true; }));
+  snd('supreme-line', s.x); tick(760, e => { st.open = io(e); }); queue(() => (snd('supreme-draw', s.x), tick(520, e => { s.al = Math.min(1, e * 3); s.y = h.y + L * 1.05 * (1 - out(e)); })).then(() => { s.bob = true; }));
 }
 function end() {
   const me = st; if (me.over) return; me.over = true; queue(async () => { const s = me.s; await tick(420, () => {}); tick(700, e => { me.al = 1 - e; }); if (me.t) await fly(home(me.p), 460, .25); await tick(300, e => { s.al = 1 - e; }); if (st === me) stop(); });

@@ -14,11 +14,12 @@ function spot(p) { const b = box(p), r = S / 2; if (!wide()) return {x: b.right 
 const under = p => { const c = spot(p); return {x: c.x, y: c.y + S * (!wide() ? .04 : mine(p) ? .04 : .36)}; }; // 帽子底下的头像
 /* 一段动作。后面还有动作排着时快进，不落在对局后面；牌桌已经收掉就停在半路 */
 const tick = (ms, f) => { const me = st; if (!me) return new Promise(() => {}); if (calm) { f(1); return Promise.resolve(); } const d = ms * me.rate() * (me.n > 1 ? .5 : 1), t0 = performance.now(); return new Promise(r => { const go = now => { if (st !== me) return; const t = Math.max(0, Math.min(1, (now - t0) / d)); f(t); if (t < 1) requestAnimationFrame(go); else r(); }; requestAnimationFrame(go); }); };
+const snd = (k, x) => CD.AUDIO.fx(k, x, st.rate());
 const queue = f => { const me = st; me.n++; me.q0 = me.q0.then(() => st === me ? f() : null).then(() => { me.n--; me.key = ''; if (st === me && !me.n && !me.o && !me.man && !me.away) stop(); }); };
-async function fly(p) { const o = st.o, a = {...o}, d = Math.sign(spot(p).x - a.x || 1); o.on = null; await tick(520, t => { const z = spot(p), e = io(t), u = Math.sin(e * Math.PI); o.x = lerp(a.x, z.x, e); o.y = lerp(a.y, z.y, e) - u * (wide() ? 60 : 16); o.r = u * .35 * d; o.k = 1 + u * .2; o.turn = Math.cos(e * TAU * 2) * .25 + .75; }); o.on = p; }
+async function fly(p) { const o = st.o, a = {...o}, d = Math.sign(spot(p).x - a.x || 1); o.on = null; snd('dusk-fly', a.x); await tick(520, t => { const z = spot(p), e = io(t), u = Math.sin(e * Math.PI); o.x = lerp(a.x, z.x, e); o.y = lerp(a.y, z.y, e) - u * (wide() ? 60 : 16); o.r = u * .35 * d; o.k = 1 + u * .2; o.turn = Math.cos(e * TAU * 2) * .25 + .75; }); o.on = p; }
 /* 挡下来：帽子到画像前转几圈，再回到牌边。“伞”已经拿去改判了就不回来 */
 async function save(t, gone) {
-  const o = st.o, a = {...o}; if (!o) return; o.on = null; o.hot = true; await tick(200, e => { const f = face(t), k = io(e); o.x = lerp(a.x, f.x, k); o.y = lerp(a.y, f.y, k); o.k = 1 + k * (wide() ? .3 : .35); });
+  const o = st.o, a = {...o}; if (!o) return; o.on = null; o.hot = true; snd('dusk-block', a.x); await tick(200, e => { const f = face(t), k = io(e); o.x = lerp(a.x, f.x, k); o.y = lerp(a.y, f.y, k); o.k = 1 + k * (wide() ? .3 : .35); });
   if (wide() && !calm) for (let i = 0; i < 16; i++) { const u = i / 16 * TAU + R(-.1, .1), v = R(.7, 1.1) * S; st.dust.push({x: o.x + Math.cos(u) * S * .35, y: o.y + Math.sin(u) * S * .35, vx: Math.cos(u) * v, vy: Math.sin(u) * v, r: R(2, 4), t: 0, life: R(.4, .7)}); }
   st.mark = {p: t, a: 0}; await tick(620, e => { st.mark.a = Math.min(1, e * 3); o.turn = Math.cos(e * TAU * 3) * .22 + .78; o.r = Math.sin(e * TAU * 3) * .12; }); o.hot = false; if (gone()) await fade(); else { const b = {...o}; await tick(300, e => { const z = spot(t), k = io(e); o.x = lerp(b.x, z.x, k); o.y = lerp(b.y, z.y, k); o.k = lerp(b.k, 1, k); }); o.on = t; }
   await tick(700, () => {}); await tick(250, e => { st.mark.a = 1 - e; }); st.mark = null;
@@ -26,7 +27,7 @@ async function save(t, gone) {
 async function fade() { const o = st.o; if (!o) return; await tick(260, e => { o.al = 1 - e; }); st.o = null; }
 /* 「霜叶」：头像跳到帽子底下。收的是自己的“伞”就只亮边框 */
 async function follow(p, q) {
-  const o = st.o; if (q !== p) { const a = face(p), m = {...a, al: 0, on: null, hat: null}; st.man = m; await tick(560, e => { const c = under(q), k = io(e); m.al = Math.min(1, e * 4); m.x = lerp(a.x, c.x, k); m.y = lerp(a.y, c.y, k) - Math.sin(k * Math.PI) * (wide() ? 90 : 20); }); m.on = q; if (o) { const b = {...o}; o.on = null; await tick(180, e => { const c = under(q); o.x = lerp(b.x, c.x, e); o.y = lerp(b.y, c.y + LID(), e); o.k = lerp(1, .84, e); o.r = Math.sin(e * Math.PI) * .2; }); } st.o = null; m.hat = {k: .84, r: 0, turn: 1, al: 1}; } else await fade();
+  const o = st.o; if (q !== p) { const a = face(p), m = {...a, al: 0, on: null, hat: null}; st.man = m; snd('maple-follow', a.x); await tick(560, e => { const c = under(q), k = io(e); m.al = Math.min(1, e * 4); m.x = lerp(a.x, c.x, k); m.y = lerp(a.y, c.y, k) - Math.sin(k * Math.PI) * (wide() ? 90 : 20); }); m.on = q; if (o) { const b = {...o}; o.on = null; await tick(180, e => { const c = under(q); o.x = lerp(b.x, c.x, e); o.y = lerp(b.y, c.y + LID(), e); o.k = lerp(1, .84, e); o.r = Math.sin(e * Math.PI) * .2; }); } st.o = null; m.hat = {k: .84, r: 0, turn: 1, al: 1}; } else await fade();
   st.who = p; st.q = q; await tick(260, e => { st.seat1 = e; });
 }
 const LID = () => -S * (wide() ? .36 : .32);

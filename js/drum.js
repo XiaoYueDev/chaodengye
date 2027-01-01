@@ -13,10 +13,11 @@ const wide = () => W > 820, box = p => st.seat(p).getBoundingClientRect(), mid =
 function spot(p) { const b = box(p), r = S * .37; if (!wide()) return {x: b.right - r - 3, y: b.top + 11 + S * .44}; if (mine(p)) return {x: b.right + r + 8, y: b.top - S * .48}; return {x: mid(b) > W * .8 ? b.left - r * .5 : b.right + r * .5, y: b.top + b.height * .3}; }
 /* 一段动作。后面还有动作排着时快进，不落在对局后面；这一次已经收掉了就停在半路 */
 const tick = (ms, f) => { const me = st; if (!me) return new Promise(() => {}); if (calm) { f(1); return Promise.resolve(); } const d = ms * me.rate() * (me.n > 1 && !me.beat ? .5 : 1), t0 = performance.now(); return new Promise(r => { const go = now => { if (st !== me) return; const t = Math.max(0, Math.min(1, (now - t0) / d)); f(t); if (t < 1) requestAnimationFrame(go); else r(); }; requestAnimationFrame(go); }); };
+const snd = (k, x) => CD.AUDIO.fx(k, x, st.rate());
 const queue = f => { const me = st; me.n++; me.q = me.q.then(() => st === me ? f() : null).then(() => { me.n--; }); };
 async function shake(n, ms) { const o = st.o, r = o.r; await tick(ms, e => { o.r = r + Math.sin(e * TAU * n) * .42 * (1 - e * .4); }); o.r = r; }
 async function go(to, ms) { const o = st.o, a = {...o}; st.on = null; await tick(ms, t => { const z = to(), e = io(t), u = Math.sin(e * Math.PI); o.x = lerp(a.x, z.x, e); o.y = lerp(a.y, z.y, e) - u * (wide() ? 26 : 8); o.r = u * .3 * Math.sign(z.x - a.x || 1); }); }
-const count = n => { const a = st.sum ? .6 : 0; st.sum += n; void shake(1, 220); return tick(240, e => { st.sumA = lerp(a, 1, e); }); };
+const count = n => { const a = st.sum ? .6 : 0; st.sum += n; snd('thousandedge-count', st.o.x); void shake(1, 220); return tick(240, e => { st.sumA = lerp(a, 1, e); }); };
 /* 一个目标有了结果。远程没受伤才摸牌，当场就数；近战摸几张看后面的说明 */
 function res(t, hurt) { const i = st.info.get(t); if (!i || i.done) return; i.done = true; const good = hurt === st.melee; queue(async () => { i.good = good; i.word = hurt ? '受伤' : '没受伤'; if (good && !st.melee) void count(1); await tick(240, e => { i.tag = e; }); }); }
 
@@ -39,7 +40,7 @@ function begin(e, seat, rate) {
   stop(); if (!cv) { cv = document.createElement('canvas'); cv.id = 'drum'; cv.setAttribute('aria-hidden', 'true'); x = cv.getContext('2d'); art = new Image(); art.src = `art/drum.webp?v=${CD.VER.drum}`; } document.body.append(cv); size(); addEventListener('resize', size);
   st = {p: e.p, ts: e.ts.slice(), melee: e.txt.includes(DIN), seat, rate, info: new Map(e.ts.map(t => [t, {on: 0, hit: 0, done: false, good: false, word: '', tag: 0}])), sum: 0, sumA: 0, al: 1, on: e.p, n: 0, q: Promise.resolve(), o: null}; const me = st, o = st.o = {...spot(e.p), al: 0, r: 0, k: .5}; raf = requestAnimationFrame(frame);
   /* 开头这一串要敲得清楚，排着队也不快进 */
-  queue(async () => { me.beat = true; await tick(180, z => { o.al = z; o.k = lerp(.5, 1, out(z)); }); await shake(2, 260); for (const t of me.ts) { await go(() => { const b = box(t); return {x: mid(b), y: b.bottom - nameH() - S * .5}; }, 250); const i = me.info.get(t); void tick(420, z => { i.hit = z; i.on = Math.min(1, z * 3); }); await shake(2, 240); } await go(() => spot(me.p), 420); me.on = me.p; me.beat = false; });
+  queue(async () => { me.beat = true; await tick(180, z => { o.al = z; o.k = lerp(.5, 1, out(z)); }); snd('thousandedge-start', o.x); await shake(2, 260); for (const t of me.ts) { await go(() => { const b = box(t); return {x: mid(b), y: b.bottom - nameH() - S * .5}; }, 250); const i = me.info.get(t); void tick(420, z => { i.hit = z; i.on = Math.min(1, z * 3); }); snd('thousandedge-beat', o.x); await shake(2, 240); } await go(() => spot(me.p), 420); me.on = me.p; me.beat = false; });
 }
 function end() { const me = st; me.over = true; if (me.melee) for (const t of me.ts) res(t, false); queue(async () => { await tick(700, () => {}); await tick(380, e => { me.al = 1 - e; }); if (st === me) stop(); }); }
 function ev(G, e, seat, rate) {

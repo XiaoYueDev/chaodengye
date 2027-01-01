@@ -176,21 +176,55 @@ const table = {
   'cast': [5039040, 11520, 1],
   'pickcard': [5053760, 11520, 1],
 };
-let bank, pending = false, retryAt = 0;
+/* 台面特效（js/sword.js 等）里道具自己的声音，合集是 music/fx.mp3，写法同上。没取到就不出声 */
+const fxTable = {
+  'supreme-line': [0, 25600, 1],
+  'debt-drink': [28800, 28800, 1],
+  'debt-pay': [60800, 12800, 1],
+  'gate-fly': [76800, 16000, 1],
+  'gate-hit': [96000, 25600, 2],
+  'fuse-light': [153600, 22400, 1],
+  'fuse-boom': [179200, 28800, 3],
+  'chase-hit': [275200, 19200, 1],
+  'ferry-back': [297600, 28800, 1],
+  'vanguard-strike': [329600, 19200, 1],
+  'fuse-rise': [352000, 8000, 2],
+  'dusk-fly': [374400, 19200, 2],
+  'dusk-block': [419200, 28800, 1],
+  'maple-follow': [451200, 25600, 1],
+  'thousandedge-start': [480000, 12800, 1],
+  'thousandedge-beat': [496000, 11200, 3],
+  'thousandedge-count': [539200, 9600, 2],
+  'vanguard-give': [564800, 25600, 1],
+  'vanguard-spent': [593600, 16000, 1],
+  'supreme-draw': [612800, 19200, 1],
+  'supreme-fly': [635200, 16000, 2],
+  'supreme-hit': [673600, 19200, 2],
+  'supreme-miss': [718400, 19200, 1],
+  'debt-push': [740800, 22400, 1],
+  'gate-land': [766400, 16000, 2],
+  'gate-miss': [804800, 16000, 1],
+  'spark-fly': [824000, 22400, 2],
+  'chase-circle': [875200, 38400, 1],
+  'chase-miss': [916800, 27200, 1],
+  'ferry-dip': [947200, 25600, 3],
+};
+let bank, fxBank, pending = false, retryAt = 0;
 function loadTable() {
-  if (bank || pending || now() < retryAt) return;
+  if (bank && fxBank || pending || now() < retryAt) return;
   pending = true;
-  fetchSong('table').then(b => { bank = b; }).catch(() => { retryAt = now() + 30; })
+  const get = (have, k, set) => have ? null : fetchSong(k).then(set);
+  Promise.resolve(get(bank, 'table', b => { bank = b; })).then(() => get(fxBank, 'fx', b => { fxBank = b; })).catch(() => { retryAt = now() + 30; })
     .finally(() => { pending = false; });
 }
 const live = [], last = new Map(); let turnOf = {};
 /* 放一声。同一声 70 毫秒内不重复；同时最多 7 声，再多就让最早的淡出 */
 function play(key, {v = 1, pan = 0, at = 0, room = 1, rate = 1} = {}) {
-  if (!ac || !on || !vol.fx || !CD.VOICE || document.hidden) return; const clip = bank && table[key];
+  if (!ac || !on || !vol.fx || !CD.VOICE || document.hidden) return; const T = fxTable[key], from = T ? fxBank : bank, clip = from && (T || table[key]);
   const R = CD.VOICE.recipe(key) || (clip && {d: clip[1] / 32000, lv: -22}); if (!R) return; const t = now() + .004 + at;
   if (t - (last.get(key) ?? -9) < .07) return; last.set(key, t);
   const n = clip ? clip[2] : R.k, i = n > 1 ? turnOf[key] = ((turnOf[key] ?? Math.random() * n | 0) + 1 + (n > 2 && Math.random() < .5)) % n : 0, s = ac.createBufferSource(), g = ac.createGain(); let out = g; // 变体轮着来，不连着放同一个
-  s.buffer = clip ? bank : make(key, i); s.playbackRate.value = rate * (R.g === '角色技能' || n === 1 ? 1 : .97 + Math.random() * .06); g.gain.value = v * (.92 + Math.random() * .16); s.connect(g);
+  s.buffer = clip ? from : make(key, i); s.playbackRate.value = rate * (R.g === '角色技能' || n === 1 ? 1 : .97 + Math.random() * .06); g.gain.value = v * (.92 + Math.random() * .16); s.connect(g);
   if (pan && ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(out); } out.connect(W.fx); if (room && R.g !== '点按') out.connect(W.room);
   if (clip) s.start(t, (clip[0] + i * (clip[1] + 3200)) / 32000, clip[1] / 32000);
   else s.start(t);
@@ -198,6 +232,13 @@ function play(key, {v = 1, pan = 0, at = 0, room = 1, rate = 1} = {}) {
   if (live.length > 7) { const x = live.shift(); x.g.gain.setTargetAtTime(0, now(), .04); }
   if (['my', 'dying', 'die', 'win', 'fail', 'even'].includes(key)) duck(.44, 1.1);
   else if (!match && R.lv >= -19 && v > .6) duck(.45, Math.min(1.6, R.d * .7));
+  return me;
+}
+/* 台面特效的一声：x 是画面上的横坐标，rate 是速度档。返回的函数让它提前淡出。关掉动画的人动作全在一瞬间，只放第一声 */
+let lastFx = -9;
+function fx(key, x, rate = 1) {
+  if (!ac || root.matchMedia('(prefers-reduced-motion: reduce)').matches && now() - lastFx < .25) return () => {}; lastFx = now();
+  const me = play(key, {pan: (x / root.innerWidth * 2 - 1) * .6, room: rate > .5 ? 1 : 0}); return () => { if (me) me.g.gain.setTargetAtTime(0, now(), .06); };
 }
 
 /* ---------- 对局里发生的事 → 该放哪几声（[代号, 音量, 延后秒数]） ---------- */
@@ -240,6 +281,7 @@ function cues(e, me) {
 }
 CD.AUDIO = {init, begin, end, cues, load, score, wire, duck, song, again, spot: at, hold, quiet, greet, get singing() { return cur ? cur.k : ''; }, port: () => ac && W ? {ac, W} : null, get vol() { return vol; }, get on() { return on; },
   play(k, o) { try { play(k, o); } catch (e) { /* 声音失败不影响对局 */ } },
+  fx(k, x, rate) { try { return fx(k, x, rate); } catch (e) { return () => {}; /* 同上 */ } }, get fxKeys() { return Object.keys(fxTable); },
   /* pan：-1 最左，1 最右；fast：快速模式，延后和余音都收短 */
   ev(e, me, pan = 0, fast = false) { try { match?.event(e); for (const [k, v, at] of cues(e, me)) play(k, {v, pan, at: at * (fast ? .5 : 1), room: !fast}); } catch (x) { /* 同上 */ } },
   audition(k) { init(); if (!ac) return; load().then(() => { duck(.12, 1.4); this.play(k, {}); }); },

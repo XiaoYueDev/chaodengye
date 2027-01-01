@@ -13,18 +13,19 @@ const wide = () => W > 820, box = p => st.seat(p).getBoundingClientRect(), mid =
 function spot(p) { const b = box(p), w = S * WIDE / 2; if (!wide()) return {x: b.right - w - 3, y: b.top + S * .5 + 15}; if (mine(p)) return {x: b.right + w + 6, y: b.top - S * .5 + 14}; return {x: mid(b) > W * .8 ? b.left - w + 8 : b.right + w - 8, y: b.top + b.height * .36}; }
 /* 一段动作。后面还有动作排着时快进，不落在对局后面；这一次已经收掉了就停在半路 */
 const tick = (ms, f) => { const me = st; if (!me) return new Promise(() => {}); if (calm) { f(1); return Promise.resolve(); } const d = ms * me.rate() * (me.n > 1 ? .5 : 1), t0 = performance.now(); return new Promise(r => { const go = now => { if (st !== me) return; const t = Math.max(0, Math.min(1, (now - t0) / d)); f(t); if (t < 1) requestAnimationFrame(go); else r(); }; requestAnimationFrame(go); }); };
+const snd = (k, x) => CD.AUDIO.fx(k, x, st.rate());
 const queue = f => { const me = st; me.n++; me.q = me.q.then(() => st === me ? f() : null).then(() => { me.n--; }); };
 /* 飞到谁跟前，立住一顿 */
 async function move(p, ms) {
-  const s = st.s, a = {...s}; st.on = null; await tick(ms, t => { const to = spot(p), d = Math.sign(to.x - a.x || 1), e = io(t), u = Math.sin(e * Math.PI); s.x = lerp(a.x, to.x, e); s.y = lerp(a.y, to.y, e); s.lift = u * .5; s.r = lerp(a.r, 0, e) + u * .22 * d; s.k = lerp(a.k, 1, e) + u * .14; }); st.on = p;
+  const s = st.s, a = {...s}; st.on = null; snd('gate-fly', s.x); await tick(ms, t => { const to = spot(p), d = Math.sign(to.x - a.x || 1), e = io(t), u = Math.sin(e * Math.PI); s.x = lerp(a.x, to.x, e); s.y = lerp(a.y, to.y, e); s.lift = u * .5; s.r = lerp(a.r, 0, e) + u * .22 * d; s.k = lerp(a.k, 1, e) + u * .14; }); st.on = p; snd('gate-land', s.x);
   if (wide() && !calm) for (let i = 0; i < 9; i++) st.dust.push({x: s.x + R(-.35, .35) * S, y: s.y + S * .48, vx: R(-.7, .7) * S, r: R(.05, .11) * S, t: 0, life: R(.35, .6)}); await tick(150, t => { s.sq = 1 - Math.sin(t * Math.PI) * .07; });
 }
 async function pick(src, to) { if (st.on !== src) await move(src, 420); st.src = src; st.to = to; st.tag = 0; await tick(240, e => { st.tag = e; }); }
 async function hit() {
   const s = st.s, a = {...s}, f = face(st.to), d = Math.hypot(f.x - a.x, f.y - a.y) || 1, u = (f.x - a.x) / d, v = (f.y - a.y) / d, w = Math.sign(u || 1); st.on = null; s.hot = true; await tick(130, e => { s.x = a.x - u * S * .22 * out(e); s.y = a.y - v * S * .22 * out(e); s.r = -.2 * w * e; }); const b = {...s};
-  await tick(210, e => { const k = e * e; s.x = lerp(b.x, f.x, k); s.y = lerp(b.y, f.y, k); s.r = lerp(b.r, .12 * w, k); s.k = 1 + k * .2; }); st.cut = performance.now() / 1000; await tick(280, e => { const z = spot(st.to), o = out(e); s.x = lerp(f.x, z.x, o); s.y = lerp(f.y, z.y, o); s.r = .12 * w * (1 - e); s.k = lerp(1.2, 1, e); }); s.hot = false; st.on = st.to; // 弹回牌的侧面
+  await tick(210, e => { const k = e * e; s.x = lerp(b.x, f.x, k); s.y = lerp(b.y, f.y, k); s.r = lerp(b.r, .12 * w, k); s.k = 1 + k * .2; }); st.cut = performance.now() / 1000; snd('gate-hit', f.x); await tick(280, e => { const z = spot(st.to), o = out(e); s.x = lerp(f.x, z.x, o); s.y = lerp(f.y, z.y, o); s.r = .12 * w * (1 - e); s.k = lerp(1.2, 1, e); }); s.hot = false; st.on = st.to; // 弹回牌的侧面
 }
-async function miss() { const s = st.s, a = {...s}, b = box(st.to), f = face(st.to), d = Math.sign(f.x - a.x || 1); st.on = null; await tick(330, e => { const k = e * e; s.x = lerp(a.x, f.x + d * b.width * .8, k); s.y = lerp(a.y, f.y - S * .15, k); s.r = d * .5 * k; }); await move(st.src, 460); }
+async function miss() { const s = st.s, a = {...s}, b = box(st.to), f = face(st.to), d = Math.sign(f.x - a.x || 1); st.on = null; snd('gate-miss', f.x); await tick(330, e => { const k = e * e; s.x = lerp(a.x, f.x + d * b.width * .8, k); s.y = lerp(a.y, f.y - S * .15, k); s.r = d * .5 * k; }); await move(st.src, 460); }
 
 /* ---------- 每帧 ---------- */
 function frame(now) {
