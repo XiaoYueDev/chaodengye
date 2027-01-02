@@ -10,14 +10,14 @@ const cfg = {list: [], wait: 60};
 /* ---------- 接口 ---------- */
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 /* 决策模型（jev 这类）：不会对话，只从给定的选项里挑，回每个选项的把握。看模型名或地址认出来 */
-const JUDGE = /(^|[\/~_\-\s])(open)?jev(?![a-z])|decision|decider/i;
+const JUDGE = /(^|[\/~_\-\s])(open)?jev(?![a-z])|decision|decide/i, FOUND = new Set(); /* FOUND：名字看不出来，对话接口说它只能走决策接口，才知道的 */
 /* 玩家填的地址 → 真正要请求的地址。填到 /v1 就行，写全了也认。看不懂就返回空。
    judge：决策模型的两种写法，map 是 TypeSafe 的 /systemone（OpenRouter 也用它），list 是 OpenAI 的 /decisions；alt：找不到时换的地址 */
 function endpoint(s, model = '') {
   s = String(s || '').trim(); if (!s) return null; if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = (/^(localhost|127\.|\[::1\])/.test(s) ? 'http://' : 'https://') + s;
   let u; try { u = new URL(s); } catch (e) { return null; } if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
   let p = u.pathname.replace(/\/+$/, ''); const at = {local: LOCAL.test(u.hostname), plain: u.protocol === 'http:'}; u.hash = '';
-  const own = /\/(systemone|decisions)$/.test(p), router = /(^|\.)openrouter\.ai$/.test(u.hostname); if (own || /(^|\.)typesafe\.ai$/.test(u.hostname) || JUDGE.test(model)) {
+  const own = /\/(systemone|decisions)$/.test(p), router = /(^|\.)openrouter\.ai$/.test(u.hostname); if (own || /(^|\.)typesafe\.ai$/.test(u.hostname) || JUDGE.test(model) || FOUND.has(model.trim())) {
     if (!own) p = router ? '/api/alpha/decisions' : (p.replace(/\/(chat\/completions|messages)$/, '') || '/v1') + '/systemone'; u.pathname = p;
     return {url: u.href, ...at, judge: router || /systemone$/.test(p) ? 'map' : 'list', alt: router && !own ? u.origin + '/api/v1/decisions' : ''};
   }
@@ -36,7 +36,7 @@ async function why(e, sig) {
   if (root.navigator && root.navigator.onLine === false) return new Fail('net', '现在没有联网。');
   let up = false; try { await root.fetch(new URL(e.url).origin + '/', {mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: sig}); up = true; } catch (x) { /* 连不上 */ }
   if (sig?.aborted) return null;
-  return up ? new Fail('cors', `这个地址有应答，但不允许网页直接调用（跨域限制）。${/typesafe\.ai\//.test(e.url) ? '可以改用 OpenRouter：地址填 https://openrouter.ai/api/v1，模型名填 typesafe/jev-1.13，Key 也换成它家的；' : '换一家支持浏览器直连的接口，'}或用自己的中转地址。`, true) : new Fail('net', e.local ? '连不上本机的接口。看看程序开了没有、端口对不对，并允许这个网页访问。' : '连不上这个地址。检查有没有写错，或换个网络。');
+  return up ? new Fail('cors', `这个地址有应答，但不允许网页直接调用（跨域限制）。${/typesafe\.ai\//.test(e.url) ? '可以改用 OpenRouter：地址填 https://openrouter.ai/api/v1，模型名填 typesafe/jev-1.16，Key 也换成它家的；' : '换一家支持浏览器直连的接口，'}或用自己的中转地址。`, true) : new Fail('net', e.local ? '连不上本机的接口。看看程序开了没有、端口对不对，并允许这个网页访问。' : '连不上这个地址。检查有没有写错，或换个网络。');
 }
 const REASON = {400: '接口不接受这次请求，多半是模型名不对', 401: 'key 不对，或已经失效', 402: '额度不够了', 403: '这个 key 没有权限', 404: '找不到，地址或模型名写错了', 429: '请求太多，或额度用完了'};
 /* ---------- 思考强度 ---------- */
@@ -83,7 +83,7 @@ async function send(m, msgs, sig) {
   const D = dial(m), {e} = D, W = way(m), L = ways(m, e), t0 = Date.now(), name = m.model.trim();
   return post(D, () => { const {last, ...x} = L[Math.min(W.i, L.length - 1)]; /* 规则和技能说明放在最前面且不变，接口有缓存的话，第二次起就快了 */
     return e.claude ? {model: name, max_tokens: level(m) === 'off' ? 4096 : 8192, system: [{type: 'text', text: msgs[0].content, cache_control: {type: 'ephemeral'}}], messages: msgs.slice(1), ...x} : {model: name, messages: msgs, stream: false, ...(W.text ? {} : {response_format: {type: 'json_object'}}), ...x}; },
-  (code, raw) => { if (code !== 400 && code !== 422) return false; if (!e.claude && !W.text && /response_format|json_object|json_schema/i.test(raw)) return W.text = 1; if (W.i < L.length - 1) return ++W.i; if (!e.claude && !W.text) return W.text = 1; W.i = W.text = 0; return false; },
+  (code, raw) => { if (code >= 400 && code < 500 && /\/(decisions|systemone)\b/.test(raw) && !FOUND.has(name)) { FOUND.add(name); throw new Fail('judge', '这是决策模型，要走决策接口。'); } if (code !== 400 && code !== 422) return false; if (!e.claude && !W.text && /response_format|json_object|json_schema/i.test(raw)) return W.text = 1; if (W.i < L.length - 1) return ++W.i; if (!e.claude && !W.text) return W.text = 1; W.i = W.text = 0; return false; },
   j => {
     const c = e.claude ? j?.content?.filter?.(x => x.type === 'text').map(x => x.text).join('') : j?.choices?.[0]?.message?.content, out = Array.isArray(c) ? c.map(x => x?.text || '').join('') : c;
     if (!j || typeof out !== 'string') throw new Fail('shape', '对方的回答不是对话接口的格式，地址可能写错了。', !j); if (!out.trim()) throw new Fail('empty', '模型回了空内容。');
@@ -280,6 +280,9 @@ async function judge(m, G, p, r, sig) {
 }
 /* 让模型 m 做一次完整的决定。答案不合规则会指出来再问一次；还不行就抛错，由调用的人换电脑来选。返回 {a, why, pick, calls} */
 async function decide(m, G, p, r, sig) {
+  try { return await settle(m, G, p, r, sig); } catch (e) { if (e.k !== 'judge') throw e; return settle(m, G, p, r, sig); }
+}
+async function settle(m, G, p, r, sig) {
   if (endpoint(m.url, m.model)?.judge) return judge(m, G, p, r, sig);
   const {q, must} = question(G, p, r); if (q === undefined) { if (r.t === 'play') mem(G, p).plan = null; return {a: must, calls: 0}; } const old = follow(G, p, r); if (old) return old;
   const msgs = [{role: 'system', content: brief(G)}, {role: 'user', content: JSON.stringify({局面: state(G, p), 问题: q})}], at = scene(G, p); let bad = '';
@@ -292,7 +295,7 @@ async function decide(m, G, p, r, sig) {
 /* 试一下接口通不通，顺便找出能关掉思考的写法。返回一句话 */
 async function test(m, sig) {
   if (endpoint(m.url, m.model)?.judge) { const {got: [g], ms} = await weigh(m, {体力: {'1 号': 2, '2 号': 4, '3 号': 1}}, [{ask: '谁的体力最少？', opts: [['a1', '1 号'], ['a2', '2 号'], ['a3', '3 号']]}], sig); return `通了，${(ms / 1000).toFixed(1)} 秒，是决策模型。` + (g.a3 >= g.a1 && g.a3 >= g.a2 ? '' : '但一道容易的题答错了，打牌可能不太准。'); }
-  let x; for (let i = 0; i < 7; i++) { const n = way(m).i; x = await send(m, [{role: 'system', content: '只回答一个 JSON 对象，不要写别的。'}, {role: 'user', content: '1 号体力 2，2 号体力 4，3 号体力 1。谁的体力最少？回答 {"targets":[座位号]} 这样的 JSON。'}], sig); if (way(m).i === n) break; }
+  let x; try { for (let i = 0; i < 7; i++) { const n = way(m).i; x = await send(m, [{role: 'system', content: '只回答一个 JSON 对象，不要写别的。'}, {role: 'user', content: '1 号体力 2，2 号体力 4，3 号体力 1。谁的体力最少？回答 {"targets":[座位号]} 这样的 JSON。'}], sig); if (way(m).i === n) break; } } catch (e) { if (e.k !== 'judge') throw e; return test(m, sig); }
   const s = `通了，${(x.ms / 1000).toFixed(1)} 秒`; if (!dig(x.out)) return s + '。但模型没按要求的格式回答，打牌时可能常要电脑代打。'; if (level(m) !== 'off') return s + '，可以用。';
   return x.think || x.low ? s + '。这个模型关不掉思考，已调到能调的最低。' : s + '，没有思考。';
 }
