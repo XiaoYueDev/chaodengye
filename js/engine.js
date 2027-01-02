@@ -142,7 +142,7 @@ CD.feel = a => a >= .8 ? '敌人' : a <= -.8 ? '同伴' : '拿不准'; CD.regard
 const P = CD.PACE = {use: 850, solo: 620, resp: 700, verdict: 420, as: 640, skill: 900, big: 2400, dmg: 640, heal: 480, shield: 420, flip: 1050, contest: 1700, phase: 260, show: 850, die: 1500, turn: 420, mine: 900, round: 500, pool: 900, take: 620, draw: 260, discard: 340, equip: 220, miss: 300, block: 520, move: 380, dying: 600, gift: 950, bane: 700, scout: 2000, debut: 900, link: 460, over: 760, judge: 520, judged: 820, put: 520, virtual: 560, note: 640, did: 420, fac: 420, none: 340, gear: 520, pick: 700, done: 1500};
 /* 看着事件流，说出每件事该停多久。群体牌一个人约半秒；一个人身上连出好几张时照常速，看得清；一张牌全部结算完再停一下，看结果 */
 CD.beat = () => { let st = [], k = 0, cast = false; return e => {
-  if (e.t === 'tail') return 0;
+  if (e.t === 'tail' || e.t === 'aim') return 0;
   let ms = P[e.t] || 0; const top = st[st.length - 1], ts = e.ts ? e.ts.filter(t => t !== e.p).length : 0;
   if (e.t === 'turn') { st = []; cast = false; } else if (e.t === 'open') st.push({ts: 0, n: 0}); else if (e.t === 'virtual') st.push({ts, n: 0});
   else if (e.t === 'at') k = 0; else if (e.t === 'cast') cast = true; else if (e.t === 'pool' && top) top.pool = true;
@@ -259,7 +259,7 @@ class Game {
   async did(p, s, tone = 'gold', quick) { if (p.alive && !this.over) await this.ev('did', {p, s, tone, quick: !!quick}); }
   /* 不是从牌堆摸来的牌已经到手：画面上写“得 n 张”，verb 可换成“收回” */
   async got(p, n, verb = '得') { if (n > 0) await this.ev('draw', {p, n, verb}); }
-  async virtual(p, k, ts, f, nat, cs) { await this.ev('virtual', {p, k, ts: ts.slice(), ...(nat ? {nat} : {})}); await this.all('seeVirtual', p, k, cs); const r = await f(); await this.ev('shut'); return r; }
+  async virtual(p, k, ts, f, nat, cs) { await this.ev('virtual', {p, k, ts: ts.slice(), ...(nat ? {nat} : {})}); await this.all('seeVirtual', p, k, cs); await this.ev('aim', {p}); const r = await f(); await this.ev('shut'); return r; }
   nm(p) { return `〔${p.n}〕`; }
   cn(c) { return `【${CD.KINDS[c.k].n}${c.nat ? '·' + CD.NAT[c.nat] : ''}】${c.ghost ? '' : CD.SUITS[c.s] + CD.rank(c.h)}`; }
   /* 虚拟牌：放进判定区时造一张，进弃牌堆时直接消失 */
@@ -479,7 +479,7 @@ class Game {
   async played(p, c, kind, ts, resp, o = {}) { // o.all：几张牌合成这一张；o.by：是哪个技能让这些牌这么用的；o.conv：同名的牌也是靠技能“当”出来的，算转化
     const was = p.t.last, all = o.all; if (resp !== true) p.t.last = mix(all || [c]);
     this.log(`${this.nm(p)}${resp ? '打出' : '使用'}${all ? `${all.map(c => this.cn(c)).join('、')}当【${CD.KINDS[kind].n}】` : kind !== c.k ? `${this.cn(c)}当【${CD.KINDS[kind].n}】` : this.cn(c)}${ts && ts.length && !(ts.length === 1 && ts[0] === p) ? ' → ' + ts.map(t => t.n).join('、') : ''}`, '', {p: p.i, k: kind, to: (ts || []).map(t => t.i), resp: resp ? 1 : 0});
-    await this.ev('use', {p, c, kind, ts: ts || [], resp: !!resp, by: o.by || this.byAs(p, c, kind), all: all ? all.length : 0}); await this.each(p, 'onUse', c, kind); await this.all('seeUse', p, c, kind, resp === true, all, !!(all || o.by || o.conv || kind !== c.k)); return was;
+    await this.ev('use', {p, c, kind, ts: ts || [], resp: !!resp, by: o.by || this.byAs(p, c, kind), all: all ? all.length : 0}); await this.each(p, 'onUse', c, kind); await this.all('seeUse', p, c, kind, resp === true, all, !!(all || o.by || o.conv || kind !== c.k)); if (!resp) await this.ev('aim', {p}); /* 使用后立刻起作用的技能（爆弹、狂风……）到此为止，下面才轮到目标 */ return was;
   }
   /* 一张牌使用或打出并结算完之后；was 是上一张使用的牌的颜色 */
   async done(p, c, kind, was, resp, all) { if (this.over) return; if (p.alive && resp !== true) await this.each(p, 'used', c, kind, was, mix(all || [c])); await this.all('seeUsed', p, c, kind); }

@@ -101,6 +101,7 @@ python3 -m http.server 8000
 node test/rules.js        # 逐条核对规则和技能
 node test/llm.js          # 大模型操纵座位：地址、报错、问答核对、不偷看，用假接口，不联网
 node test/llm-ui.js       # 大模型的设置界面、交出和收回座位、接口出错时的提示，需要 playwright
+node test/chain.js         # 结算链：踩中“弹”这类先于目标发动的技能单独写一行，结果不丢，需要 playwright
 node test/touch.js        # 说明气泡的点按、长按和悬停，需要 playwright
 node test/tag.js          # 攻击掌灯人后自动标“熄”，和它的开关，需要 playwright
 node test/grand.js        # 限定技、觉醒技、使命技的全屏特效：字有没有出界、能不能点掉，需要 playwright
