@@ -99,18 +99,18 @@ function home() {
     if (k === 'role') { b.lastChild.textContent = v ? `${CD.SETUPS[opt.n].filter(x => x === v).length} 名` : '都可能'; b.onpointerenter = e => { if (e.pointerType === 'mouse') aim(v); }; b.onpointerleave = () => aim(opt.role); } }
   aim(opt.role);
 }
-/* 选将：先发身份，再从候选里选一名（规则在 engine.js 的 CD.draft）。左边是候选，右边是整张角色牌。
+/* 选将：先发身份，再从候选里选一名（规则在 engine.js 的 CD.draft）。候选排成一排竖条，点谁谁展开成整张角色牌；手机上候选在上、技能在下。
    deals 记着还没开打的发牌，返回再进来还是同一批，不能靠反复进出换候选 */
 const deals = {}; let deal = null, sel1 = '', all = false, side = 'card'; // all：正在看全部角色，不是选将
-const NUM = ['', '一', '两', '三', '四', '五'];
+const NUM = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十']; let best = null; // best：这次选将建议的角色（CD.advise）
 function draft() {
   const key = opt.n + opt.role, fresh = !deals[key];
   if (fresh) { const roles = CD.SETUPS[opt.n].slice(); for (let i = roles.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [roles[i], roles[j]] = [roles[j], roles[i]]; } if (opt.role) { const i = roles.indexOf(opt.role); [roles[0], roles[i]] = [roles[i], roles[0]]; }
     const d = deals[key] = CD.draft(roles); d.key = key; d.at = d.no(0); if (d.lord) d.auto(0); }
-  deal = window.__draft = deals[key]; all = false; const role = deal.roles[0], n = deal.opts[0].length, K0 = HEROES[deal.heroes[deal.lord]], K = K0 && role !== 'keeper' && K0.skills.some(s => s.tag === '隐匿技') ? CD.VEIL : K0; sel1 = deal.opts[0].includes(sel1) ? sel1 : deal.opts[0][0];
-  show('pick'); $('pick').className = 'screen few n' + n; $('pickT').textContent = `从${NUM[n]}名里选一名`; $('setup').textContent = (opt.n === 8 ? '八人局' : '五人局') + (opt.hard ? '，困难' : ''); ART.load(deal.opts[0].map(id => 'f-' + id));
-  $('lead').innerHTML = `<div data-ro="${role}">${mark(role)}<p>你是<b>${ROLES[role].n}</b></p></div>` + (K ? `<div data-h="${K.id}"><span class="fc" style="--f:${FAC[K.fac]}">${ART.face(K.id)}</span><p>掌灯人选了<b>${K.n}</b></p></div>` : `<div class="tx">${ic('eye')}<p>你先选，选完亮出，其他人再选</p></div>`) + seatRow(deal.at, opt.n);
-  grid(); info(); VO.ready(deal.opts[0]); if (fresh) { reveal(role, n); VO.say(['n/open', 'n/role-' + role]); }
+  deal = window.__draft = deals[key]; all = false; const role = deal.roles[0], n = deal.opts[0].length, K0 = HEROES[deal.heroes[deal.lord]], K = K0 && role !== 'keeper' && K0.skills.some(s => s.tag === '隐匿技') ? CD.VEIL : K0; best = CD.advise(role, deal.at, deal.opts[0], opt.n); sel1 = deal.opts[0].includes(sel1) ? sel1 : best.id;
+  show('pick'); $('pick').className = 'screen few' + (role === 'keeper' ? ' chief' : ''); $('pickT').textContent = `从${NUM[n]}名里选一名`; $('setup').textContent = (opt.n === 8 ? '八人局' : '五人局') + (opt.hard ? '，困难' : ''); ART.load(deal.opts[0].map(id => 'f-' + id));
+  $('lead').innerHTML = `<div data-ro="${role}">${mark(role)}<p>你是<b>${ROLES[role].n}</b></p></div>` + (K ? `<div data-h="${K.id}"><span class="fc" style="--f:${FAC[K.fac]}">${ART.face(K.id)}</span><p>掌灯人选了<b>${K.n}</b></p></div>` : '') + seatRow(deal.at, opt.n);
+  leadAt(); grid(); info(); VO.ready(deal.opts[0]); if (fresh) { reveal(role, n); VO.say(['n/open', 'n/role-' + role]); }
 }
 /* 选人时，身份不是掌灯人就用不了「掌灯技」，那几行变淡 */
 const noUse = k => !all && deal && deal.roles[0] !== 'keeper' && k.tag === '掌灯技' ? ' class="noUse" title="只有掌灯人能用"' : '';
@@ -118,7 +118,7 @@ const noUse = k => !all && deal && deal.roles[0] !== 'keeper' && k.tag === '掌�
 const seatRow = (at, n) => `<div class="no" data-no="${at}"><p>你是<b>${at} 号位</b></p><span class="nos" aria-hidden="true">${Array.from({length: n}, (_, i) => `<i class="${i + 1 === at ? 'on' : ''}">${i ? i + 1 : mark('keeper')}</i>`).join('')}</span></div>`;
 function reveal(role, n) {
   const R = ROLES[role], k = role === 'keeper', cnt = {}; for (const r of deal.roles) cnt[r] = (cnt[r] || 0) + 1; const hint = (i, t) => `<p class="hint">${ic(i)}<span>${t}</span></p>`;
-  modal(`<div class="rv" style="--c:${RCOL[role]}"><div class="rvp">${mark(role, 'huge')}</div><div class="rvb"><em>你的身份，坐 <b>${deal.at} 号位</b></em><h2>${R.n}</h2><p class="lead">${R.goal}。</p>${goal(role)}${rec.n ? '' : hint('ppl', k ? `你先从${NUM[n]}名角色里选一名。选完亮出，其他人再各从三名里选。` : `掌灯人已经从五名里选好角色并亮出。轮到你从${NUM[n]}名里选一名。`)}${!rec.n && opt.n === 8 ? hint('skill', `${k ? '开局你' : '掌灯人开局'}可以「明察」一名角色：看其是不是熄灯客，所有人都能看到结果。`) : ''}${rec.n ? '' : hint('eye', k ? '你的身份公开，由你先行动。其他人的身份要靠猜。' : '其他人的身份你不知道，他们也不知道你的。')}<div class="cnt">${Object.keys(ROLES).map(r => `<span class="${r === role ? 'on' : ''}">${mark(r)}${ROLES[r].n}<b>${cnt[r]}</b></span>`).join('')}</div><div class="row"><button class="ok" id="goo">去选角色</button></div></div></div>`, 'reveal', null);
+  modal(`<div class="rv" style="--c:${RCOL[role]}"><div class="rvp">${mark(role, 'huge')}</div><div class="rvb"><em>你的身份，坐 <b>${deal.at} 号位</b></em><h2>${R.n}</h2><p class="lead">${R.goal}。</p>${goal(role)}${rec.n ? '' : hint('ppl', k ? `你先从${NUM[n]}名角色里选一名，其中${NUM[CD.LORDS().length] || CD.LORDS().length}名有掌灯技。选完亮出，其他人再各从五名里选。` : `掌灯人已经选好角色并亮出。轮到你从${NUM[n]}名里选一名。`)}${!rec.n && opt.n === 8 ? hint('skill', `${k ? '开局你' : '掌灯人开局'}可以「明察」一名角色：看其是不是熄灯客，所有人都能看到结果。`) : ''}${rec.n ? '' : hint('eye', k ? '你的身份公开，由你先行动。其他人的身份要靠猜。' : '其他人的身份你不知道，他们也不知道你的。')}<div class="cnt">${Object.keys(ROLES).map(r => `<span class="${r === role ? 'on' : ''}">${mark(r)}${ROLES[r].n}<b>${cnt[r]}</b></span>`).join('')}</div><div class="row"><button class="ok" id="goo">去选角色</button></div></div></div>`, 'reveal', null);
   $('goo').onclick = close; $('goo').focus({preventScroll: true});
 }
 /* 全部角色：按职业筛，或搜名字、技能 */
@@ -139,13 +139,32 @@ function parade() {
   paraded().then(() => { if (!paradeOff) CD.SHOW.play(box, {HEROES, FAC, ART, SND, PLACES, soon, read: id => tale(id), reading: () => !$('modal').hidden}); }, () => { box.hidden = true; });
 }
 function grid() {
-  const l = hits(); $('heroes').innerHTML = (l.map(id => { const h = HEROES[id]; return `<button class="hero ${id === sel1 ? 'on' : ''}" data-id="${id}" aria-label="${h.n}" aria-pressed="${id === sel1}" style="--f:${FAC[h.fac]}">${ART.thumb(id)}${faceHTML(h)}</button>`; }).join('') || '<p class="none">没有符合的角色，换个字试试。</p>') + (all || l.length > 3 ? '' : l.map(id => `<div class="cmp" data-c="${id}">${HEROES[id].skills.map(k => `<div${noUse(k)}><b>${k.n}</b>${skHTML(k.d)}</div>`).join('')}</div>`).join('')); for (const x of $('heroes').querySelectorAll('.cmp')) x.onclick = () => { choose(x.dataset.c); SND.play('pick'); VO.enter(x.dataset.c); }; $('heroes').scrollTop = 0;
+  $('heroes').className = all ? '' : 'strips'; if (!all) { strips(); return; }
+  const l = hits(); $('heroes').innerHTML = (l.map(id => { const h = HEROES[id]; return `<button class="hero ${id === sel1 ? 'on' : ''}" data-id="${id}" aria-label="${h.n}" aria-pressed="${id === sel1}" style="--f:${FAC[h.fac]}">${ART.thumb(id)}${faceHTML(h)}</button>`; }).join('') || '<p class="none">没有符合的角色，换个字试试。</p>'); $('heroes').scrollTop = 0;
   for (const b of $('heroes').querySelectorAll('.hero')) b.onpointerenter = () => ART.load(['f-' + b.dataset.id]), b.onclick = () => { SND.init(); choose(b.dataset.id); SND.play('pick'); VO.enter(b.dataset.id); };
 }
-function choose(id) { sel1 = id; for (const x of $('heroes').querySelectorAll('.hero')) { const on = x.dataset.id === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); if (on) { const b = $('heroes'), t = x.offsetTop - b.offsetTop; if (t < b.scrollTop || t + x.offsetHeight > b.scrollTop + b.clientHeight - 20) b.scrollTop = t - (b.clientHeight - x.offsetHeight) / 2; } } info(); }
+/* 身份和座次：电脑上在顶栏，手机上在候选上方 */
+const thin = matchMedia('(max-width:820px)'), leadAt = () => { if (thin.matches) $('pick').querySelector('section').prepend($('lead')); else $('pickT').before($('lead')); }; thin.addEventListener('change', leadAt);
+/* 选将的竖条。掌灯人那排分两组：带掌灯技的每局都在，另外几名随机 */
+function strips() {
+  const l = deal.opts[0], k = deal.roles[0] === 'keeper', m = k ? CD.LORDS().length : -1;
+  $('heroes').innerHTML = l.map((id, i) => { const h = HEROES[id], gp = i === 0 && k ? '<span class="gp"><b>有掌灯技</b>每局都在</span>' : i === m ? '<span class="gp"><b>随机三名</b>每局不同</span>' : '';
+    return `<button class="strip${k && i >= m ? ' rnd' : ''}${i === m ? ' g2' : ''}${id === sel1 ? ' on' : ''}" data-id="${id}" aria-label="${h.n}${id === best.id ? '，建议选' : ''}" style="--f:${FAC[h.fac]};--x:${ART.cx(id)}">${gp}<span class="win">${thin.matches ? '' : heroCard(h, h.skills.filter(s => !noUse(s)))}<img class="th" src="${ART.src('h-' + id)}" alt=""><span class="cov">${faceHTML(h)}<span class="sn">${h.skills.map(s => `<i class="${s.tag === '掌灯技' ? k ? 'lord' : 'off' : ''}">${s.n}</i>`).join('')}</span></span>${id === best.id ? '<em class="top">荐</em>' : ''}</span></button>`; }).join('');
+  for (const b of $('heroes').children) b.onclick = () => { SND.init(); choose(b.dataset.id); SND.play('pick'); VO.enter(b.dataset.id); };
+  $('heroes').scrollTop = 0; lit();
+}
+thin.addEventListener('change', () => { if (!all && deal && !$('pick').hidden) { strips(); justify(); } });
+const lit = () => { for (const b of $('heroes').children) { const on = b.dataset.id === sel1; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };
+/* 选将时的两句话：建议选谁、为什么；掌灯人的掌灯技帮得上哪个势力 */
+const advice = () => { const role = deal.roles[0], g = Math.round(best.gain); return `建议选<b>${HEROES[best.id].n}</b>，${opt.n === 8 && role !== 'keeper' ? `${deal.at} 号位${ROLES[role].n}` : `当${ROLES[role].n}`}胜率${g > 0 ? `比平均高 ${g} 个百分点` : "候选里最高"}`; };
+function ally() {
+  const K = deal.roles[0] !== 'keeper' && HEROES[deal.heroes[deal.lord]], s = K && !K.skills.some(x => x.tag === '隐匿技') && K.skills.find(x => x.tag === '掌灯技');
+  return s ? `掌灯人的「${s.n}」只对<b class="fa" style="--f:${FAC[K.fac]}">${K.fac}</b>势力角色有效` : '';
+}
+function choose(id) { sel1 = id; if (!all) { lit(); info(); return; } for (const x of $('heroes').querySelectorAll('.hero')) { const on = x.dataset.id === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); if (on) { const b = $('heroes'), t = x.offsetTop - b.offsetTop; if (t < b.scrollTop || t + x.offsetHeight > b.scrollTop + b.clientHeight - 20) b.scrollTop = t - (b.clientHeight - x.offsetHeight) / 2; } } info(); }
 function info() {
   const h = HEROES[sel1], st = all && side === 'tale'; if (st && !TALES) { lore().then(info, () => { side = 'card'; info(); }); return; }
-  $('heroInfo').innerHTML = `${all ? `<div class="wt" id="sideT">${[['card', '角色牌'], ['tale', '故事']].map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === side}">${n}</button>`).join('')}</div>` : ''}${st ? taleCard(h, true) : heroCard(h, h.skills.filter(s => !noUse(s)))}<div class="brief"><header><b>${h.n}</b><em>${h.title}</em>${all ? '' : '<button class="btnTale">故事</button>'}<button id="btnBig">${st ? '读故事' : '看角色牌'}</button></header>${st ? `${brief(h.id)}${taleRows(h, true)}` : h.skills.map(s => `<div${noUse(s)}><b>${s.n}</b>${skHTML(s.d)}</div>`).join('')}</div>${all ? '' : `<div class="acts"><button id="btnRand" class="alt">${ic('dice')}随机</button><button class="alt btnTale">${ic('book')}故事</button><button class="go">就选这位</button></div>`}`; justify();
+  $('heroInfo').innerHTML = `${all ? `<div class="wt" id="sideT">${[['card', '角色牌'], ['tale', '故事']].map(([k, n]) => `<button data-t="${k}" aria-pressed="${k === side}">${n}</button>`).join('')}</div>` : ''}${st ? taleCard(h, true) : all ? heroCard(h) : ''}<div class="brief"><header><b>${h.n}</b><em>${h.title}</em>${all ? '' : '<button class="btnTale">故事</button>'}<button id="btnBig">${st ? '读故事' : '看角色牌'}</button></header>${all ? '' : [sel1 === best.id && advice(), ally()].filter(Boolean).map((t, i) => `${i ? '<br>' : '<p class="tip">'}${t}`).join('') + (sel1 === best.id || ally() ? '</p>' : '')}${st ? `${brief(h.id)}${taleRows(h, true)}` : h.skills.map(s => `<div${noUse(s)}><b>${s.n}</b>${skHTML(s.d)}</div>`).join('')}</div>${all ? '' : `<div class="acts"><div class="say"><b>从${NUM[deal.opts[0].length]}名里选一名</b><div><p>${advice()}</p><p>${ally() || (deal.roles[0] === 'keeper' ? '你先选，选完亮出，其他人再选' : '候选互不重复，别人手里没有这几名')}</p></div></div><button id="btnRand" class="alt">${ic('dice')}随机</button><button class="alt btnTale">${ic('book')}故事</button><button class="go">就选这位</button></div>`}`; justify();
   if (all) for (const b of $('sideT').children) b.onclick = () => { side = b.dataset.t; info(); };
   else $('heroInfo').querySelector('.go').onclick = () => start(sel1), $('btnRand').onclick = () => { const l = hits().filter(id => id !== sel1); if (l.length) choose(l[Math.random() * l.length | 0]); SND.play('pick'); };
   for (const b of $('heroInfo').querySelectorAll('.btnTale, .more')) b.onclick = () => tale(sel1);
