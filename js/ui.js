@@ -728,6 +728,16 @@ function squeeze(root) {
     for (let l; over() && (l = c.querySelectorAll('.znd')).length > 1;) { if (!mo) { mo = document.createElement('button'); mo.className = 'zmo'; mo.setAttribute('aria-label', '看全部'); mo.onclick = () => logs(null, reel); } const x = l[0], a = x.nextElementSibling, z = a?.classList.contains('zcn0') ? a : x.previousElementSibling; if (z?.classList.contains('zcn0')) z.remove(); x.replaceWith(mo); mo.textContent = '+' + ++n; } }
   root.classList.remove('zms');
 }
+/* 竖排小格里的结果宽过小格时（−1 出局、不能响应突袭）：先收紧留白、缩小字号；缩到看不清还放不下，就折行 */
+function snug(root) {
+  const m = innerWidth <= 820, low = m ? 10 : 13;
+  for (const r of root.querySelectorAll('.zti .zrz,.zti .znd.zhp')) {
+    const W = r.closest('.zti').clientWidth - (m ? 2 : 10), t = r.matches('.zrz') ? r : r.querySelector('b'), over = () => r.offsetWidth > W; r.classList.remove('zsnug', 'ztwo'); r.style.maxWidth = t.style.fontSize = ''; if (!over()) continue;
+    r.classList.add('zsnug'); const f0 = parseFloat(getComputedStyle(t).fontSize); let f = f0;
+    const shrink = min => { while (over() && f > min) t.style.fontSize = (f = Math.max(min, f - .5)) + 'px'; };
+    shrink(low); if (over()) { r.classList.add('ztwo'); t.lastChild.data = t.lastChild.data.replace(/(\d) (?=[张枚点级])/g, '$1\u00a0'); r.style.maxWidth = W + 'px'; t.style.fontSize = (f = Math.min(f0, m ? 11 : 15)) + 'px'; while (t.scrollWidth > t.clientWidth + 1 && f > 9) t.style.fontSize = (f -= .5) + 'px'; }
+  }
+}
 /* 画出现在这一幕。头一回画时，牌从出牌的人那里飞过来 */
 let drawn = 0, fitKey = '';
 function paint() {
@@ -736,7 +746,7 @@ function paint() {
   for (const l of now.lanes.values()) for (const n of l.n) if (n.id > last && n.c) { const x = el.querySelector(`[data-n="${n.id}"]`); if (x) { x.classList.remove('znw'); enter(x, n.deck ? box($('clock')) : n.p === me ? mine(seatBox(me)) : seatBox(n.p)); } }
 }
 /* 台面剩的高度放不下，就整块缩小，不让操作区切掉；再把一行里放不下的收起来 */
-function size() { const w = $('played').firstElementChild, S = $('stage'); fitKey = `${S.clientWidth},${S.clientHeight}`; if (!w) return; w.style.zoom = ''; const k = (S.clientHeight - (innerWidth > 820 ? 0 : 7)) / w.offsetHeight; if (k < 1) w.style.zoom = Math.max(.5, k).toFixed(3); squeeze($('played')); fork($('played')); }
+function size() { const w = $('played').firstElementChild, S = $('stage'); fitKey = `${S.clientWidth},${S.clientHeight}`; if (!w) return; w.style.zoom = ''; snug(w); const k = (S.clientHeight - (innerWidth > 820 ? 0 : 7)) / w.offsetHeight; if (k < 1) { w.style.zoom = Math.max(.5, k).toFixed(3); snug(w); /* 整块缩小后小格变宽，重排一次 */ } squeeze($('played')); fork($('played')); }
 /* 操作区变高变矮、窗口变大变小时重排 */
 function fit() { const S = $('stage'); if (!now || fitKey === `${S.clientWidth},${S.clientHeight}`) return; if (!now.pool) $('played').innerHTML = stageHTML(now); size(); }
 function float(p, s, c) { const d = document.createElement('div'); d.className = 'pop ' + c + (c === 'harm' && s.length > 2 && s[0] !== '−' ? ' wd' : ''); d.textContent = s; seats[p.i].append(d); setTimeout(() => d.remove(), 1100); }
@@ -1005,7 +1015,7 @@ function oneLine() {
     for (let f = parseFloat(getComputedStyle(r).fontSize); need() > W && f > 9; ) { f = Math.max(9, Math.min(f - .25, Math.floor(f * W / need() * 4) / 4)); r.style.fontSize = f + 'px'; }
   }
 }
-document.fonts?.addEventListener?.('loadingdone', () => { for (const r of $('skills').children) r._key = null; if (G) oneLine(); });
+document.fonts?.addEventListener?.('loadingdone', () => { for (const r of $('skills').children) r._key = null; if (G) { oneLine(); fitKey = ''; fit(); } });
 /* 手牌：每张牌的元素一直留着，新牌滑入，其余的牌平移让位 */
 function hand(s) {
   const h = $('hand'), order = Object.keys(KINDS), list = me.hand.slice().sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k) || a.h - b.h), old = new Map(); for (const [c, el] of cardEl) old.set(c, el.offsetLeft);
