@@ -193,7 +193,8 @@ class Game {
   /* 会不会逐项来问：真人和大模型操纵的座位会，电脑不会 */
   asked(p) { return p.human || !!this.io.drives?.(p); }
   yes(p, title, ai, d) { return this.ask(p, {t: 'yes', title, d, ai: () => !!num(ai), none: false}); }
-  respond(p, title, f, ai, tag, poll) { const list = p.hand.filter(f); return list.length ? this.ask(p, {t: 'cards', tag, poll, title, list, min: 1, max: 1, opt: true, ai: () => { const c = ai(list); return c ? [c] : []; }, none: []}).then(r => r && r[0] || null) : Promise.resolve(null); }
+  /* bare：只剩一张能用时也不替玩家选上，见 nullified */
+  respond(p, title, f, ai, tag, poll, bare) { const list = p.hand.filter(f); return list.length ? this.ask(p, {t: 'cards', tag, poll, bare, title, list, min: 1, max: 1, opt: true, ai: () => { const c = ai(list); return c ? [c] : []; }, none: []}).then(r => r && r[0] || null) : Promise.resolve(null); }
   async chooseCards(p, o) { // o:{title,list,min,max,opt,ai,kin}。kin 和 list 一一对应，同值的牌只能选一张，例如 list.map(c => c.s) 就是花色各不相同
     if (!o.list.length) return [];
     const min = Math.min(o.min ?? 1, o.list.length), max = Math.min(o.max ?? min, o.kin ? new Set(o.kin).size : o.list.length);
@@ -436,9 +437,9 @@ class Game {
   }
   /* 手牌以外、技能放着的牌，也能拿来使用或打出（「夺命」的“枪”、「临卦」的黑色“卦”）。k 是需要哪种牌：'dodge' 'hit' 'clear'，'save' 是濒死求救。
      技能写 side(k) 列出能用的牌，sideOut(c) 把牌拿走，sideUsed(c) 是用完之后，sideAs 有值表示是当那种牌用（算转化）。返回 {s, c, o} 或空，牌已经拿走，由调用的地方使用或打出 */
-  async side(p, k, title, ai = () => true, poll) {
+  async side(p, k, title, ai = () => true, poll, bare) {
     for (const s of p.sk.slice()) if (s.side && this.works(p, s)) { const l = s.side(this, p, k); if (!l.length) continue;
-      const [c] = await this.ask(p, {t: 'cards', tag: k === 'clear' ? 'clear' : undefined, poll, title: `${title.replace(/？$/, '')}？可以用${s.sideSay}。`, list: l, min: 1, max: 1, opt: true, none: [], ai: () => ai() ? this.cheap(p, l).slice(0, 1) : []}) || [];
+      const [c] = await this.ask(p, {t: 'cards', tag: k === 'clear' ? 'clear' : undefined, poll, bare, title: `${title.replace(/？$/, '')}？可以用${s.sideSay}。`, list: l, min: 1, max: 1, opt: true, none: [], ai: () => ai() ? this.cheap(p, l).slice(0, 1) : []}) || [];
       if (c) { await s.sideOut(this, p, c); return {s, c, o: s.sideAs ? {by: s.n, conv: true} : {}}; } }
     return null;
   }
@@ -633,10 +634,11 @@ class Game {
     let on = true;
     for (let i = 0; i < 6; i++) { let hit = null;
       for (const q of this.order(this.cur || src)) { if (this.gag(q)) continue;
-        const say = on ? `${src === t ? '' : src.n + '的'}【${CD.KINDS[k].n}】即将对${t === q ? '你' : t.n}生效，打出【拨雾】抵消？` : `【拨雾】即将抵消对${t === q ? '你' : t.n}的【${CD.KINDS[k].n}】，打出【拨雾】反制？`, aside = () => this.side(q, 'clear', say, () => this.fogged(q, src, t, k, bad, on, q.hand), poll);
+        /* 只有坏牌正要落到自己头上，才替玩家先选好【拨雾】；牵涉别人时让其自己点，免得顺手一按就帮了对手 */
+        const bare = !(t === q && bad && on), say = on ? `${src === t ? '' : src.n + '的'}【${CD.KINDS[k].n}】即将对${t === q ? '你' : t.n}生效，打出【拨雾】抵消？` : `【拨雾】即将抵消对${t === q ? '你' : t.n}的【${CD.KINDS[k].n}】，打出【拨雾】反制？`, aside = () => this.side(q, 'clear', say, () => this.fogged(q, src, t, k, bad, on, q.hand), poll, bare);
         let sd = q.human ? null : await aside();
         const c = sd ? sd.c : await this.respond(q, say, c => this.kind(q, c) === 'clear' || !!this.any(q, 'asClear', c), l => {
-            return this.fogged(q, src, t, k, bad, on, l) ? this.cheap(q, l)[0] : null; }, 'clear', poll);
+            return this.fogged(q, src, t, k, bad, on, l) ? this.cheap(q, l)[0] : null; }, 'clear', poll, bare);
         if (c) { hit = [q, c, null, sd]; break; } sd = q.human ? await aside() : null; if (sd) { hit = [q, sd.c, null, sd]; break; }
         const all = await this.anyA(q, 'clearAll', `${src === t ? '' : src.n + '的'}【${CD.KINDS[k].n}】`, on ? `即将对${t === q ? '你' : t.n}生效` : `即将被【拨雾】抵消（对${t === q ? '你' : t.n}）`, () => this.fogged(q, src, t, k, bad, on, q.hand), poll); if (all) { hit = [q, all[0], all]; break; } }
       if (!hit) break; const [q, c, all, sd] = hit; if (all) await this.takeAll(q, all); else if (!sd) await this.take(q, c); if (!all && !sd && this.any(q, 'asClear', c) && c.k !== 'clear') q.r.usedClear = 1;

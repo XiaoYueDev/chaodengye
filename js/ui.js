@@ -829,7 +829,7 @@ function caught() {
 addEventListener('resize', () => { if (G && !$('game').hidden) { render(); drawArrows(aims(), true); } });
 
 /* ---------- 询问玩家 ---------- */
-const only = r => r.t === 'give' ? r.list.length === r.n : r.t === 'cards' && r.list.length === 1 && r.min <= 1 && r.max >= 1; // 能选的牌刚好够数：先替玩家选上
+const only = r => !r.bare && (r.t === 'give' ? r.list.length === r.n : r.t === 'cards' && r.list.length === 1 && r.min <= 1 && r.max >= 1); // 能选的牌刚好够数：先替玩家选上。r.bare 是规则那边说了别替玩家选
 let askAt = 0, endArm = false, endT = 0; // askAt：这次询问出现的时刻；endArm：还有牌能用时，“结束回合”已经点过一下
 const early = () => only(req) && (req.t !== 'give' || req.to.length === 1) && performance.now() - askAt < 350; // 刚弹出就点到的“确定”多半是上一步的连点，不算
 function arm() { endArm = true; clearTimeout(endT); endT = setTimeout(() => { if (endArm) { endArm = false; if (req) render(); } }, 4000); SND.play('nope'); render(); }
