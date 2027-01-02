@@ -640,7 +640,7 @@ function shine(G, p) {
 }
 add('wuyang', '伍样', '百工学徒', '战', '057', 4, '今天我干哪一行？', [
   {id: 'myriad', n: '万象', tag: '限定技', once: 'myriad', d: '限定技，其他角色的回合开始时，你可以复原你的角色牌，然后将势力变更为任意一个其他势力。',
-    badge: p => ['势力', CD.facOf(p)], say: p => `现在是${CD.facOf(p)}势力，只有${CD.facOf(p)}势力技生效`, turned(G, p) { p.r.hush = 0; },
+    turned(G, p) { p.r.hush = 0; },
     async seeStart(G, p, q) {
       if (q === p || p.v.myriad || p.r.hush) return; const now = CD.facOf(p), v = await G.choose(p, `「万象」：复原角色牌并变更势力？你现在是${now}势力。（${q.n}的回合开始）`, [...FIVE.filter(f => f !== now).map(f => [f, '变成' + f]), ['no', '本轮不再问']], () => {
         if (!settle(G, p)) return p.stun ? now === '法' ? '战' : '法' : null; if (now === '辅') return p.stun ? '战' : null; return p.stun || p.hp <= 1 || now === '射' && !gears(p).length ? '辅' : null; }, true);
