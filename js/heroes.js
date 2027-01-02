@@ -1358,11 +1358,11 @@ const swiftly = (G, p) => G.cur === p && G.ph === 'play';
 add('shangtao', '商套', '七绳套马人', '战', '075', 4, '第七根，才是给你的。', [
   {id: 'swiftlight', n: '迅光', tag: '触发', d: '出牌阶段限两次，当你使用一张与此阶段你使用的上一张牌类别不同的牌后，你可以根据上一张牌的类别执行对应效果：\n①基本牌：你摸一张牌；\n②锦囊牌：你弃置一名其他角色的一张牌；\n③装备牌：你回复1点体力。',
     /* 有实体牌的使用才算，打出的不算；用的时候就记下它前一张是什么，结算完再问。失效时也照记 */
-    keep: ['seeUse', 'seeVirtual'], seeUse(G, p, q, c, k, resp) { if (q !== p || resp || !swiftly(G, p)) return; const x = p.v.ph ||= {}; (x.was ||= new Map()).set(c, x.sort); x.sort = sortOf(k); },
+    keep: ['seeUse', 'seeVirtual'], seeUse(G, p, q, c, k, resp) { if (q !== p || resp || !swiftly(G, p)) return; const x = p.v.ph ||= {}; (x.was ||= []).push([c, x.sort]); x.sort = sortOf(k); },
     seeVirtual(G, p, q, k, cs) { if (cs?.length) this.seeUse(G, p, q, cs[0], k); /* 并蒂枪的两张牌 */ }, async hitEnd(G, p, q, ts, hurt, o) { if (q === p && o?.cards?.length > 1 && !o.used) await this.used(G, p, o.cards[0], 'hit'); },
     badge: p => p.v.ph?.sort && (p.v.ph.swift || 0) < 2 ? ['上张', SORT[p.v.ph.sort].slice(0, 2)] : null, say: p => `本阶段上一张用的是${SORT[p.v.ph.sort]}：再用一张别的类别的牌，可以发动「迅光」（已发动 ${p.v.ph.swift || 0}/2 次）`,
     async used(G, p, c, k) {
-      const x = p.v.ph, was = x?.was?.get(c); if (!was) return; x.was.delete(c); if (!swiftly(G, p) || was === sortOf(k) || (x.swift || 0) >= 2) return;
+      const x = p.v.ph, i = x?.was ? x.was.findIndex(w => w[0] === c) : -1; if (i < 0) return; const was = x.was.splice(i, 1)[0][1]; if (!was) return; if (!swiftly(G, p) || was === sortOf(k) || (x.swift || 0) >= 2) return;
       const nth = `（本阶段第 ${(x.swift || 0) + 1} 次）`, l = was === 't' ? G.others(p).filter(t => G.zone(t).length) : [], name = `「迅光」：上一张是${SORT[was]}`; let t = null;
       if (l.length) { t = await G.chooseTarget(p, `${name}，弃置谁的一张牌？${nth}`, l, l => G.pals(p).find(t => l.includes(t) && t.judge.some(j => jk(j) !== 'storm' && !G.moot(t, jk(j)))) || G.foes(p, l).find(t => G.cards(t).length) || null, true); if (!t) return; }
       else if (!await G.yes(p, `${name}，${was === 'b' ? '摸一张牌' : was === 'e' ? p.hp < p.max ? '回复 1 点体力' : '你没有受伤，不回复体力，仍算发动一次' : '没有人有牌可弃，仍算发动一次'}？${nth}`, () => true)) return;
