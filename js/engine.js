@@ -69,18 +69,22 @@ CD.SETUPS = {
   5: ['keeper', 'guard', 'snuff', 'snuff', 'loner']
 };
 
-/* 选将：先发身份。掌灯人从 5 名里选 1 名并亮出，没选中的放回去；其他人再各从 3 名里选 1 名，候选互不重复。
+/* 选将：先发身份。掌灯人从所有带掌灯技的角色和 3 名随机的其他角色里选 1 名并亮出，没选中的放回去；其他人再各从 5 名里选 1 名，候选互不重复。
    roles 按座位排，R 是随机函数。返回 {opts 各座位的候选, heroes 各座位选定的, no(座位) 是几号位（掌灯人是 1 号位，按行动顺序数）, take(座位, id), auto(座位或一组座位) 除了这些座位，让还没选的都由电脑选好} */
 CD.draft = function (roles, R = Math.random) {
   const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }, k = roles.indexOf('keeper'), pool = mix(CD.HERO_IDS.slice());
   const d = {roles, lord: k, opts: roles.map(() => null), heroes: roles.map(() => null), no: i => (i - k + roles.length) % roles.length + 1, take(i, id) {
     if (!d.opts[i]?.includes(id)) throw Error('不在候选里：' + id); d.heroes[i] = id; if (i !== k) return;
-    const left = mix(pool.filter(x => x !== id)), n = Math.min(3, left.length / (roles.length - 1) | 0); roles.forEach((_, j) => { if (j !== k) d.opts[j] = left.splice(0, n); });
+    const left = mix(pool.filter(x => x !== id)), n = Math.min(5, left.length / (roles.length - 1) | 0); roles.forEach((_, j) => { if (j !== k) d.opts[j] = left.splice(0, n); });
   }, auto(but = -1) { const wait = [].concat(but); for (const i of [k, ...roles.keys()]) if (!wait.includes(i) && !d.heroes[i] && d.opts[i]) d.take(i, best(roles[i], d.opts[i])); }};
-  /* 电脑按 CD.FIT（各角色拿到这个身份时胜率比平均高多少个百分点，tools/fit.js 算出）来选，高的更容易被选中，不是必选 */
-  const best = (r, l) => { const w = l.map(id => Math.exp((CD.FIT?.[id]?.[r] || 0) / 6)); let x = R() * w.reduce((a, b) => a + b, 0); return l[w.findIndex(v => (x -= v) < 0)] || l[0]; };
-  d.opts[k] = pool.slice(0, 5); return d;
+  /* 电脑按 CD.FIT（各角色拿到这个身份时胜率比平均高多少个百分点，tools/fit.js 算出）来选，高的更容易被选中，不是必选。掌灯人的候选每局有几名相同，除数放大，免得总是同一名（除数 6 时约四成都选沙铳，12 时约四分之一） */
+  const best = (r, l) => { const w = l.map(id => Math.exp((CD.FIT?.[id]?.[r] || 0) / (r === 'keeper' ? 12 : 6))); let x = R() * w.reduce((a, b) => a + b, 0); return l[w.findIndex(v => (x -= v) < 0)] || l[0]; };
+  const lords = CD.LORDS(); d.opts[k] = [...lords, ...pool.filter(id => !lords.includes(id)).slice(0, 3)]; return d;
 };
+/* 带掌灯技的角色 */
+CD.LORDS = () => CD.HERO_IDS.filter(id => CD.HEROES[id].skills.some(s => s.tag === '掌灯技'));
+/* 选将建议：候选里哪一名拿这个身份、坐这个号位时胜率最高，gain 是比平均高几个百分点。数来自 CD.SEAT（tools/fit.js 算出），只测过八人局，别的人数只看身份 */
+CD.advise = (role, no, ids, size = 8) => ids.map(id => { const [f = 0, b = 0] = CD.SEAT[id]?.[role] || []; return {id, gain: f + (size === 8 && role !== 'keeper' ? b * (no - 5) : 0)}; }).reduce((a, x) => x.gain > a.gain ? x : a);
 
 /* 牌表：每种牌逐张列出花色和点数，共 167 张，红 81、黑 86。黑桃的毒菇带“赠”字 */
 const DECK = {
