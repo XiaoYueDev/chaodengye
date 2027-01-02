@@ -107,6 +107,7 @@ node test/llm-ui.js       # 大模型的设置界面、交出和收回座位、�
 node test/chain.js         # 结算链：踩中“弹”这类先于目标发动的技能单独写一行，结果不丢，需要 playwright
 node test/touch.js        # 说明气泡的点按、长按和悬停，需要 playwright
 node test/tag.js          # 攻击掌灯人后自动标“熄”，和它的开关，需要 playwright
+node test/pile.js         # 弃牌堆：张数、分类、先后次序、跟着更新，顶栏不挤，需要 playwright
 node test/grand.js        # 限定技、觉醒技、使命技的全屏特效：字有没有出界、能不能点掉，需要 playwright
 node test/sword.js        # 「至尊」的红线和飞剑：次序、命中、闪开、收场，对局有没有变慢，需要 playwright
 node test/porridge.js     # 「胡笳」的粥碗和热气：次序、能传给谁、两种结局、收场，需要 playwright

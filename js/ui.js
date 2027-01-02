@@ -382,6 +382,19 @@ function logs(back, at) {
   const q = $('lq'), qs = () => q.setAttribute('aria-pressed', on()); q.onclick = () => { if (!any) { q.innerHTML = G.notes || G.over ? '还没有电脑的决定' : '打完这局才能看'; return; } whyG = on() ? null : G; qs(); go(true); }; qs(); if ($('lx')) $('lx').onclick = () => save(t => { const o = $('sheet').querySelector('.zsay'); halt(); o.textContent = t; $('lx').textContent = '已导出'; });
   clipAt = clip.includes(at) ? at : clip[clip.length - 1] || null; i = clipAt ? clipAt.steps.length - 1 : 0; name(); flt(); go(); draw();
 }
+/* 弃牌堆：谁都能看。“全部”按先后排，最晚进来的在最前；后三页按牌名或装备栏分组，挑牌时好找。“移出”是移出游戏的牌，背面朝上的只有扣下它的人看得到 */
+const PILE = {all: ['全部', () => true], b: ['基本', K => K.type === 'b', K => K.n], t: ['锦囊', K => K.type === 't' || K.type === 'd', K => TYPE[K.type]], e: ['装备', K => K.type === 'e', K => CD.SLOTS[K.slot]], out: ['移出']}, KORD = Object.keys(KINDS);
+let pileBy = 'all'; const pileOpen = () => !$('modal').hidden && $('sheet').parentNode.classList.contains('pile');
+function pile() {
+  modal(head('<span id="dn"></span>', tabs('dt', Object.entries(PILE).map(([k, [n]]) => [k, `${n}<small></small>`]), pileBy)) + '<div id="dl"></div>', 'doc pile'); bindTabs('dt', k => { pileBy = k; pileDraw(); $('sheet').parentNode.scrollTop = 0; }); pileDraw();
+}
+function pileDraw() { // 开着的时候有牌进出，跟着更新
+  if (!pileOpen()) return; const off = pileBy === 'out', of = k => k === 'out' ? G.out : G.disc.filter(c => PILE[k][1](KINDS[c.k])), l = of(pileBy).slice(), by = PILE[pileBy][2], see = c => !G.dark.has(c) || G.dark.get(c) === me || !!G.over, row = l => `<div class="dcs">${l.map(c => see(c) ? cardHTML(c) : '<div class="card back" role="img" aria-label="背面朝上的牌"></div>').join('')}</div>`, part = (n, g, x = '') => g.length ? `<section><h3>${n}<small>${g.length} 张${x}</small></h3>${row(g)}</section>` : '', gs = new Map();
+  put($('dn'), `${off ? '移出游戏' : '弃牌堆'}<small>${off ? G.out.length : G.disc.length} 张</small>`); for (const b of $('dt').children) if (b.dataset.t !== 'all') put(b.lastChild, String(of(b.dataset.t).length)); if (by) for (const c of l.sort((a, b) => KORD.indexOf(a.k) - KORD.indexOf(b.k) || a.s - b.s || a.h - b.h)) { const n = by(KINDS[c.k]); gs.set(n, (gs.get(n) || []).concat(c)); }
+  const down = off ? l.filter(c => G.dark.has(c)) : [];
+  put($('dl'), !l.length ? `<p class="dnil">${ic('drop')}${off ? '还没有牌移出游戏。' : by && G.disc.length ? `弃牌堆里没有${PILE[pileBy][0]}牌。` : '弃牌堆里还没有牌。'}</p>` : off ? '<p class="dtip">这些牌本局不会再回到牌堆。</p>' + part('正面朝上', l.filter(c => !G.dark.has(c)).reverse()) + part('背面朝上', down.reverse(), !G.over && down.some(see) ? '，你扣的只给你看' : '') : by ? [...gs].map(([n, g]) => part(n, g)).join('') : '<p class="dtip">最晚进来的排在最前。</p>' + row(l.reverse()));
+}
+$('btnDisc').onclick = pile;
 function cards() {
   modal(head('全部牌面', tabs('ct', Object.entries(TYPE), 'b')) + '<div id="cp" class="klist"></div>', 'doc');
   const go = t => { $('cp').innerHTML = Object.entries(KINDS).filter(([, v]) => v.type === t).map(([k, v]) => `<div>${ART.icon(k)}<p><b>${v.n}</b>${v.slot ? `<em>${CD.SLOTS[v.slot]}</em>` : ''}<br>${v.d}</p></div>`).join(''); $('sheet').parentNode.scrollTop = 0; }; bindTabs('ct', go); go('b');
@@ -865,6 +878,7 @@ function ask(p, r) {
   if (r.poll && mute.has(r.poll)) return Promise.resolve(r.none);
   if (!net && (auto || skipAll)) return wait(auto && !skipAll ? 200 * SPEED[opt.speed][1] : 0).then(() => r.ai ? r.ai() : r.none ?? null);
   if (r.t === 'cards' && G.ph === 'drop' && G.cur === me) VO.say('n/drop');
+  if (pileOpen() && document.body.classList.contains('net')) close(); // 联机不停，轮到自己选时让出画面
   return new Promise(resolve => { req = {...r, resolve}; sel = {cards: only(r) ? r.list.slice() : [], targets: r.t === 'give' && r.to.length === 1 ? r.to.slice() : [], skill: null}; endArm = false; askAt = performance.now(); stale(); if (r.t !== 'play') { const b = base(); SND.play(b && b.tone === 'harm' && b.lanes.has(me) && r.t === 'cards' ? 'askhit' : 'ask'); if (b && b.lanes.has(me) && !(now && now.lanes.has(me))) now = b; if (now && !now.fin && !now.pool) { now.on ||= now.lanes.size === 1 ? [...now.lanes.keys()][0] : null; now.wait = [me, /打出【闪身】/.test(r.title) ? '出闪身？' : /【拨雾】/.test(r.title) ? '出拨雾？' : /打出【突袭】|再使用一张【突袭】/.test(r.title) ? '出突袭？' : '等你选']; paint(); } }
     const pool = base()?.pool; if (innerWidth > 820 && r.t === 'cards' && pool && r.list.every(c => pool.some(x => x.c === c))) { now = base(); req.pool = true; }
     else if (r.kinds) kinds(); else if (r.t === 'pick' || (r.t === 'cards' && (r.reorder || !r.list.every(c => me.hand.includes(c))))) tray(); render(); seek(); });
@@ -968,7 +982,7 @@ const inStage = t => !!t && $('played').contains(t);
 function hover(e) { if (e.pointerType === 'touch' || pinned) return; const mv = e.type === 'pointermove', t = tipFind(e.target); if (mv) { tipM = performance.now(); if (!inStage(t)) return; } if (t && (t === tipEl || t === tipW)) return; if (!mv || t) tipHide(); if (!t || (!mv && inStage(t))) return; tipW = t; const d = t.dataset.p || t.dataset.i ? 450 : 220; tipT = setTimeout(() => { if (!t.isConnected) return; tipShow(t); caught(); if (tipEl) { tip.style.setProperty('--pin', PIN - d + 'ms'); tip.className = 'wait'; } }, d); pinT = setTimeout(() => { if (tipEl === t && t.isConnected) { pinned = true; tip.className = 'pin'; } }, PIN); }
 document.addEventListener('pointerover', hover); document.addEventListener('pointermove', hover);
 /* 正在看台面上的说明时，结算停下来等，最多 8 秒 */
-async function reading(g) { while (g === G && !document.body.classList.contains('net') && !$('modal').hidden && $('sheet').parentNode.classList.contains('zrep')) await wait(100); /* 单人局看回放时停住，联机不停 */ while (g === G && !G.over && inStage(tipEl) && performance.now() - tipM < 8000) await wait(80); }
+async function reading(g) { while (g === G && !document.body.classList.contains('net') && !$('modal').hidden && /zrep|pile/.test($('sheet').parentNode.className)) await wait(100); /* 单人局看回放、看弃牌堆时停住，联机不停 */ while (g === G && !G.over && inStage(tipEl) && performance.now() - tipM < 8000) await wait(80); }
 document.addEventListener('pointerdown', e => { if (pinned && tip.contains(e.target)) return; const shut = pinned && e.target === $('modal'); /* 固定的气泡叠在弹窗上时，点空白先只收气泡 */ const was = pinned ? tipEl : null; tipHide(); swallow = shut; tap = null; if (e.pointerType !== 'touch') return; tipM = performance.now(); const t = tipFind(e.target); if (!t) return; tap = {t, was}; tipT = setTimeout(() => { tap = null; swallow = true; tipPin(t); }, 420); });
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => clearTimeout(tipT)); document.addEventListener('scroll', () => { if (!pinned) tipHide(); }, true);
 /* 手机上点一下：说明弹出并固定。点了本来就有用处的（正要选的牌和角色、能发动的技能、按钮）照常操作，不弹，长按才看 */
@@ -1025,7 +1039,8 @@ function tags(p) {
 }
 function render() {
   if (!G) return; const s = state(), play = !!(req && req.t === 'play'), ar = aims(), busy = now && !play && !G.over && !now.fin, hit = new Map(busy && !(sel && sel.targets.length) ? now.ts.filter(p => !(now.lanes.get(p) && laneRes(now.lanes.get(p)))).map(p => [p, now.tone]) : ar.map(x => [x[1], x[2]]));
-  put($('clock'), G.round ? `<span>第 ${G.round} 轮</span><span class="of">牌堆 ${G.deck.length}</span>` : '入夜');
+  put($('clock'), G.round ? `<span>第 ${G.round} 轮</span>` : '入夜');
+  put($('btnDisc'), `<span class="of">牌堆 ${G.deck.length}</span><span class="dp">${ic('drop')}弃牌堆 <b>${G.disc.length}</b></span>`); $('btnDisc').setAttribute('aria-label', `牌堆 ${G.deck.length} 张，弃牌堆 ${G.disc.length} 张，点开看弃牌堆和移出游戏的牌`); pileDraw();
   const ph = $('phase'), at = PH.findIndex(x => x[0] === G.ph); ph.hidden = !G.cur || !!G.over;
   if (!ph.hidden) { ph.classList.toggle('me', G.cur === me); put($('who'), `<div data-t="${G.turnNo}"><span class="fc" style="--f:${FAC[facOf(G.cur)]}">${ART.face(G.cur.h.id)}</span><b>${G.cur === me ? '你' : G.cur.n}${G.cur.t.extra ? G.cur === me ? '的额外阶段' : '额外阶段' : '的回合'}</b></div>`); [...$('steps').children].forEach((x, i) => { x.className = i === at ? 'on' : i < at ? 'done' : ''; }); }
   G.ps.forEach((p, i) => { const el = seats[i], h = hd(p); if (el._fac !== facOf(p)) { el._fac = facOf(p); el.style.setProperty('--f', FAC[el._fac]); } if (el._id !== h.id) { el._id = h.id; el.querySelector('.por').innerHTML = ART.portrait(h.id); el.querySelector('.n1 b').textContent = h.n; }

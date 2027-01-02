@@ -463,7 +463,7 @@ add('ronghui', '荣晖', '逃学少爷', '战', '019', 4, '看清楚了吗？那
       if (!t || await G.spared(t, p, '归尘')) { if (!G.need(1)) return true; const c = G.top(); s.push(c); await G.skill(p, '归尘', `防止伤害，牌堆顶的${G.cn(c)}成为“星削”`); await G.did(p, '得 1 张“星削”', 'gold'); return true; } /* 对方取消了也用牌堆顶，“星削”一张不少 */
       const c = t === p ? (await G.chooseCards(p, {title: '「归尘」：把自己的哪张牌作为“星削”？', list: G.cards(p), min: 1}))[0] : await G.pickFrom(p, t, `「归尘」：把${t.n}的哪张牌作为“星削”？`); if (!c) return true; if (t !== p) G.harm(p, t, .3);
       const hid = t.hand.includes(c); await G.take(t, c, true); s.push(c); G.log(`${G.nm(t)}的${G.cn(c)}成为“星削”（共 ${s.length} 张）`); await G.ev('move', {from: t, to: p, n: 1}); await G.did(p, '得 1 张“星削”', 'gold'); if (hid && c.k === 'poison') await G.bane(t, [c]); return true; },
-    async onDeal(G, p) { const l = p.v.stars || []; if (!l.length) return; const [c] = await G.chooseCards(p, {title: '「归尘」：将一张“星削”移出游戏？', list: l, min: 1, max: 1, opt: true, ai: () => G.cheap(p, l).slice(0, 1)}); if (!c) return; l.splice(l.indexOf(c), 1); G.out.push(c); await G.skill(p, '归尘', `将${G.cn(c)}移出游戏`); await G.did(p, '1 张“星削”移出游戏', 'gold'); },
+    async onDeal(G, p) { const l = p.v.stars || []; if (!l.length) return; const [c] = await G.chooseCards(p, {title: '「归尘」：将一张“星削”移出游戏？', list: l, min: 1, max: 1, opt: true, ai: () => G.cheap(p, l).slice(0, 1)}); if (!c) return; l.splice(l.indexOf(c), 1); G.away(c); await G.skill(p, '归尘', `将${G.cn(c)}移出游戏`); await G.did(p, '1 张“星削”移出游戏', 'gold'); },
     async seeDie(G, p, t, src) { const s = p.v.stars; if (src !== p || !s?.length) return; p.v.stars = []; s.forEach(c => G.give(p, c)); await G.skill(p, '归尘', `获得全部 ${s.length} 张“星削”`); await G.got(p, s.length); },
     async fall(G, p) { const s = p.v.stars; if (!s?.length) return; p.v.stars = []; G.disc.push(...s); await G.skill(p, '归尘', `${s.length} 张“星削”落尽`); await G.did(p, `弃 ${s.length} 张“星削”`, 'harm'); await G.loseHp(p, s.length); },
     async turnEnd(G, p, q) { if (q === p) await this.fall(G, p); }, async turned(G, p) { await this.fall(G, p); }, badge: p => p.v.stars?.length ? ['星削', p.v.stars.length] : null, say: p => `${p.v.stars.length} 张“星削”：回合结束或翻面后全部弃掉，失去等量的体力`, stash: p => ['星削', p.v.stars, true]}
@@ -575,7 +575,7 @@ add('miniang', '蜜娘', '摘崖蜜的', '刺', '054', 3, '从上头来的，才
       const k = await G.choose(t, `${p.n}的「流刀」：选择一项`, o, () => { /* 按要掉的血、交出的牌和对方翻面的好处算 */
         const low = l => l.length ? G.val(t, G.cheap(t, l)[0]) * .35 : 0, cost = (n, sure) => { const x = !sure && t.hand.some(c => c.k === 'dodge') ? .15 : 1; return n * x * 2.2 + (n >= t.hp + t.shield ? 9 * x : 0); }, foe = G.att(t, p) > -.8 ? 1 : -1;
         const v = {1: cost(2) + low(a) - 1.4, 2: cost(1, true) + low(b) - 1.4, 3: cost(2, true) - (p.stun ? -4 : 4) * foe}; return o.map(x => x[0]).sort((x, y) => v[x] - v[y])[0]; });
-      if (k === 3) { G.log(`${G.nm(t)}选择令${G.nm(p)}翻面，“鹰”移出游戏`); t.m.hawk = null; G.out.push(h); await G.did(t, '“鹰”移出游戏'); await G.ev('mark', {p: t}); await G.turnOver(p); }
+      if (k === 3) { G.log(`${G.nm(t)}选择令${G.nm(p)}翻面，“鹰”移出游戏`); t.m.hawk = null; G.away(h, p); await G.did(t, '“鹰”移出游戏'); await G.ev('mark', {p: t}); await G.turnOver(p); }
       else { const l = k === 1 ? a : b, [c] = await G.chooseCards(t, {title: `「流刀」：把哪张${k === 1 ? '非基本牌' : '基本牌'}交给${p.n}？`, list: l, min: 1, ai: () => [G.cheap(t, l)[0]]}); G.log(`${G.nm(t)}交给${G.nm(p)}一张${k === 1 ? '非' : ''}基本牌，获得“鹰”`); await G.steal(p, t, c); await G.ev('move', {from: t, to: p, n: 1}); t.m.hawk = null; G.give(t, h); await G.got(t, 1); await G.ev('mark', {p: t}); }
       if (k !== 2) { plus.dmg++; await G.did(t, '伤害 +1', 'harm'); } if (k !== 1) { plus.mute = plus.lock = true; await G.did(t, '不能响应，不能取消', 'harm'); } }},
   FUSANG
@@ -728,7 +728,7 @@ add('jichi', '季齿', '机巧工头', '法', '002', 3, '去吧，小的们，�
   {id: 'magnet', n: '磁场', tag: '触发', d: '当你成为其他角色使用牌的目标时，若其区域内有“械”，你可以将其区域内的所有“械”移出游戏，取消之。',
     async evade(G, p, src, what) {
       const l = G.mech(src); if (!KINDS[what] || !l.length || !await G.yes(p, `「磁场」：把${src.n}区域内的 ${l.length} 张“械”移出游戏，取消对你的【${KINDS[what].n}】？`, () => !/^(lantern|salve|dig|market)$/.test(what) && G.att(p, src) > -.8 && !(what === 'cable' || what === 'blaze' && p.hp > 2) && !(p.hp > 1 && l.length > 1 && (what === 'hit' || what === 'tide') && p.hand.some(c => G.kind(p, c) === 'dodge')))) return;
-      for (const x of l.slice()) G.out.push(G.unmech(src, x.c)); await G.skill(p, '磁场', `移去 ${l.length} 张“械”，取消【${KINDS[what].n}】`, [src]); await G.did(src, `移去 ${l.length} 张“械”`, 'gold'); await G.did(p, '不再是目标', 'help'); return true; }}
+      for (const x of l.slice()) G.away(G.unmech(src, x.c)); await G.skill(p, '磁场', `移去 ${l.length} 张“械”，取消【${KINDS[what].n}】`, [src]); await G.did(src, `移去 ${l.length} 张“械”`, 'gold'); await G.did(p, '不再是目标', 'help'); return true; }}
 ], {sex: 'f'});
 
 /* 古菇「诊断」：现在几级，能拿来付的牌，电脑付哪几张，电脑给谁敷药 */

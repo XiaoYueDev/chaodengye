@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8q24 0 24 22T32 54 8 30 32 8z' fill='%23e2572f'/%3E%3Cpath d='M23 4h18v7H23zM23 51h18v7H23z' fill='%23e3b34d'/%3E%3Ccircle cx='32' cy='30' r='9' fill='%23ffe59a'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="art/bg.webp?v=34d97d" fetchpriority="high"><link rel="preload" as="font" type="font/woff2" href="font/deng.woff2?v=305dc9d3" crossorigin>
-<link rel="stylesheet" href="style.css?v=b4f6231c">
+<link rel="stylesheet" href="style.css?v=26011258">
 <link id="voices" rel="alternate" type="text/javascript" href="js/sounds.js?v=04b1a710">
 <link id="spoken" rel="alternate" type="text/javascript" href="js/lines.js?v=a040e496">
 <link id="song-harbor" rel="alternate" type="audio/mpeg" href="music/harbor.mp3?v=49c9c556">
@@ -59,7 +59,7 @@
 </main>
 
 <main id="game" class="screen" hidden>
-  <header class="bar"><button id="btnQuit">离开</button><button id="btnLog" aria-label="对局记录和事件回放" title="对局记录和事件回放"></button><div id="clock"></div><div id="phase" hidden><div id="who"></div><div id="steps"><span data-ph="start">开始</span><span data-ph="judge">判定</span><span data-ph="draw">摸牌</span><span data-ph="play">出牌</span><span data-ph="drop">弃牌</span><span data-ph="finish">结束</span></div></div>
+  <header class="bar"><button id="btnQuit">离开</button><button id="btnLog" aria-label="对局记录和事件回放" title="对局记录和事件回放"></button><div id="clock"></div><button id="btnDisc"></button><div id="phase" hidden><div id="who"></div><div id="steps"><span data-ph="start">开始</span><span data-ph="judge">判定</span><span data-ph="draw">摸牌</span><span data-ph="play">出牌</span><span data-ph="drop">弃牌</span><span data-ph="finish">结束</span></div></div>
     <button id="btnSpeed"></button><button id="btnSound"></button><button id="btnTag" data-tg="1"></button><button id="btnPtr" aria-label="鼠标样式" title="鼠标样式"></button><button id="btnLLM2">大模型</button><button id="btnAuto">托管</button><button id="btnHelp">玩法</button><button class="talkb" hidden></button><button id="btnMore">更多</button></header>
   <svg id="lines" aria-hidden="true"></svg><div id="cursor" hidden><b></b></div><div id="banner" aria-live="polite" hidden></div>
   <section id="arena"><div id="seats"></div><div id="stage"><div id="played" aria-live="polite"></div></div></section>
@@ -76,6 +76,6 @@
 <div id="parade" role="dialog" aria-modal="true" aria-label="人物展览" tabindex="-1" hidden></div>
 <div id="recap" role="dialog" aria-modal="true" aria-label="对局回顾" hidden></div>
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><div id="sheet"></div></div></div>
-<script src="js/engine.js?v=b7082745"></script><script src="js/heroes.js?v=22dc8437"></script><script src="js/think.js?v=26abfffc"></script><script src="js/llm.js?v=8d83231c"></script><script src="js/why.js?v=0fe9185c"></script><script src="js/assets.js?v=bdd2d1ab"></script><script src="js/art.js?v=9b3fd4ed"></script><script src="js/grand.js?v=05d8665c"></script><script src="js/sword.js?v=0ec8b49b"></script><script src="js/porridge.js?v=16226fa5"></script><script src="js/shield.js?v=a6548fcd"></script><script src="js/hat.js?v=a010346c"></script><script src="js/drum.js?v=4fa6cf9c"></script><script src="js/props.js?v=ad346dc8"></script><script src="js/rope.js?v=3906af00"></script><script src="js/battle.js?v=92c27f22"></script><script src="js/audio.js?v=43b43394"></script><script src="js/net.js?v=fab1c233"></script><script src="js/speech.js?v=706424c7"></script><script src="js/mouse.js?v=23b44035"></script><script src="js/ui.js?v=6abe494b"></script><script src="js/chat.js?v=6f1badd7"></script><script src="js/online.js?v=63737fcb"></script>
+<script src="js/engine.js?v=738279ac"></script><script src="js/heroes.js?v=0fbf5ab5"></script><script src="js/think.js?v=26abfffc"></script><script src="js/llm.js?v=8d83231c"></script><script src="js/why.js?v=0fe9185c"></script><script src="js/assets.js?v=bdd2d1ab"></script><script src="js/art.js?v=9b3fd4ed"></script><script src="js/grand.js?v=05d8665c"></script><script src="js/sword.js?v=0ec8b49b"></script><script src="js/porridge.js?v=16226fa5"></script><script src="js/shield.js?v=a6548fcd"></script><script src="js/hat.js?v=a010346c"></script><script src="js/drum.js?v=4fa6cf9c"></script><script src="js/props.js?v=ad346dc8"></script><script src="js/rope.js?v=3906af00"></script><script src="js/battle.js?v=92c27f22"></script><script src="js/audio.js?v=43b43394"></script><script src="js/net.js?v=be9d9a64"></script><script src="js/speech.js?v=706424c7"></script><script src="js/mouse.js?v=23b44035"></script><script src="js/ui.js?v=e7a739a3"></script><script src="js/chat.js?v=6f1badd7"></script><script src="js/online.js?v=63737fcb"></script>
 </body>
 </html>
