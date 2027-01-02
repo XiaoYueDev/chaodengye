@@ -28,7 +28,8 @@ function bubble(l) {
   const key = seat ? l.s : 'btn'; bubs.get(key)?.end(); const b = document.createElement('div'); b.className = seat ? 'bub' : 'bub far'; b.innerHTML = `<span>${seat ? '' : `<b>${esc(l.name)}：</b>`}${esc(l.x)}</span>`; document.body.append(b);
   const r = at.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight, mid = r.left + r.width / 2, x = Math.max(6, Math.min(innerWidth - w - 6, mid - w / 2)); let y = seat ? r.bottom - (parseFloat(getComputedStyle(seat).getPropertyValue('--nh')) || 52) - 7 - h : r.top - h - 9;
   if (!seat && y < 6) { y = r.bottom + 9; b.classList.add('up'); } b.style.left = x + 'px'; b.style.top = Math.max(4, y) + 'px'; b.style.setProperty('--tx', Math.max(14, Math.min(w - 14, mid - x)) + 'px');
-  const end = () => { clearTimeout(t); b.remove(); if (bubs.get(key)?.end === end) bubs.delete(key); }, t = setTimeout(end, Math.min(8000, 3000 + 130 * l.x.length)); bubs.set(key, {end});
+  const q = b.getBoundingClientRect(); for (const o of [...bubs.values()]) { const z = o.b.getBoundingClientRect(); if (z.left < q.right && q.left < z.right && z.top < q.bottom && q.top < z.bottom) o.end(); } // 相邻两人同时说话，后说的盖住先说的会叠字，只留后说的
+  const end = () => { clearTimeout(t); b.remove(); if (bubs.get(key)?.end === end) bubs.delete(key); }, t = setTimeout(end, Math.min(8000, 3000 + 130 * l.x.length)); bubs.set(key, {b, end});
 }
 const wipe = () => { for (const b of [...bubs.values()]) b.end(); };
 
