@@ -4,7 +4,8 @@
 (function (root) {
 'use strict';
 const CD = root.CD, num = CD.num, {KINDS, ROLES, SUITS, SLOTS} = CD;
-const cfg = {url: '', key: '', model: '', wait: 60}; // wait：每个决定最多等几秒
+/* list：玩家存的几个模型，每个是 {id, url, key, model}；wait：每个决定最多等几秒 */
+const cfg = {list: [], wait: 60};
 
 /* ---------- 接口 ---------- */
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
@@ -16,10 +17,10 @@ function endpoint(s) {
   if (!/\/(chat\/completions|messages)$/.test(p)) p = (p || '/v1') + (claude ? '/messages' : '/chat/completions'); u.pathname = p; u.hash = '';
   return {url: u.href, claude, local: LOCAL.test(u.hostname), plain: u.protocol === 'http:'};
 }
-const ready = () => !!(endpoint(cfg.url) && cfg.model.trim());
+const ready = c => !!(c && endpoint(c.url) && c.model.trim());
 /* k：出错的种类。界面按它写提示，stop 为真的不用再试，改设置才有用 */
 class Fail extends Error { constructor(k, msg, stop = false) { super(msg); this.k = k; this.stop = stop; } }
-const clean = s => { s = String(s ?? ''); if (cfg.key) s = s.split(cfg.key).join('***'); return s.replace(/\b(sk|key)-[\w*-]{6,}/gi, '***').replace(/[<>&"`\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim(); };
+const clean = s => { s = String(s ?? ''); for (const c of cfg.list) if (c.key) s = s.split(c.key).join('***'); return s.replace(/\b(sk|key)-[\w*-]{6,}/gi, '***').replace(/[<>&"`\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim(); };
 const sleep = (ms, sig) => new Promise((ok, no) => { const t = setTimeout(ok, ms); sig?.addEventListener('abort', () => { clearTimeout(t); no(new Fail('stop', '已取消')); }, {once: true}); });
 
 /* 浏览器不说是跨域被拒还是根本连不上，只好再探一次：不带 key，只看有没有人应答 */
@@ -30,13 +31,13 @@ async function why(e, sig) {
   return up ? new Fail('cors', '这个地址有应答，但不允许网页直接调用（跨域限制）。换一家支持浏览器直连的接口，或用自己的中转地址。', true) : new Fail('net', e.local ? '连不上本机的接口。看看程序开了没有、端口对不对，并允许这个网页访问。' : '连不上这个地址。检查有没有写错，或换个网络。');
 }
 const REASON = {400: '接口不接受这次请求，多半是模型名不对', 401: 'key 不对，或已经失效', 402: '额度不够了', 403: '这个 key 没有权限', 404: '找不到，地址或模型名写错了', 429: '请求太多，或额度用完了'};
-/* 发一次请求，返回模型写的字。msgs 第一条是 system */
-async function call(msgs, sig) {
-  const e = endpoint(cfg.url); if (!e) throw new Fail('url', '接口地址看不懂，应该像 https://…/v1 这样。', true); if (!cfg.model.trim()) throw new Fail('model', '还没填模型名。', true);
+/* 用模型 m 发一次请求，返回它写的字。msgs 第一条是 system */
+async function call(m, msgs, sig) {
+  const e = endpoint(m.url); if (!e) throw new Fail('url', '接口地址看不懂，应该像 https://…/v1 这样。', true); if (!m.model.trim()) throw new Fail('model', '还没填模型名。', true);
   if (e.plain && !e.local && root.location?.protocol === 'https:') throw new Fail('mixed', '这个网页是 https 的，浏览器不让它请求 http 地址。请换成 https 地址。', true);
-  const key = cfg.key.trim(), head = {'content-type': 'application/json'}; if (/[^\x21-\x7e]/.test(key)) throw new Fail('key', 'key 里有空格或中文，重新复制一遍。', true);
+  const key = m.key.trim(), head = {'content-type': 'application/json'}; if (/[^\x21-\x7e]/.test(key)) throw new Fail('key', 'key 里有空格或中文，重新复制一遍。', true);
   if (e.claude) { head['anthropic-version'] = '2023-06-01'; head['anthropic-dangerous-direct-browser-access'] = 'true'; if (key) head['x-api-key'] = key; } else if (key) head.authorization = 'Bearer ' + key;
-  const body = e.claude ? {model: cfg.model.trim(), max_tokens: 4096, system: msgs[0].content, messages: msgs.slice(1)} : {model: cfg.model.trim(), messages: msgs, stream: false};
+  const body = e.claude ? {model: m.model.trim(), max_tokens: 4096, system: msgs[0].content, messages: msgs.slice(1)} : {model: m.model.trim(), messages: msgs, stream: false};
   const ctl = new AbortController(), stop = () => ctl.abort(); let late = false; const t = setTimeout(() => { late = true; stop(); }, cfg.wait * 1000); if (sig?.aborted) stop(); sig?.addEventListener('abort', stop, {once: true});
   const cut = () => late ? new Fail('slow', `等了 ${cfg.wait} 秒还没有回答。`) : new Fail('stop', '已取消');
   try {
@@ -46,7 +47,7 @@ async function call(msgs, sig) {
       let j = null; try { j = JSON.parse(txt); } catch (x) { /* 不是 JSON */ }
       if (!res.ok) {
         if ((res.status === 429 || res.status >= 500) && go < 2) { const w = Number(res.headers.get('retry-after')); try { await sleep(Math.min(10, w > 0 ? w : 1.5 * (go + 1)) * 1000, ctl.signal); } catch (x) { throw cut(); } continue; }
-        const m = clean(j?.error?.message || (typeof j?.error === 'string' ? j.error : '') || j?.message).slice(0, 120); throw new Fail('http', `${REASON[res.status] || (res.status >= 500 ? '对方的服务出错了' : '接口拒绝了请求')}（${res.status}）。${m ? '对方说：' + m : ''}`, [401, 402, 403, 404].includes(res.status));
+        const t = clean(j?.error?.message || (typeof j?.error === 'string' ? j.error : '') || j?.message).slice(0, 120); throw new Fail('http', `${REASON[res.status] || (res.status >= 500 ? '对方的服务出错了' : '接口拒绝了请求')}（${res.status}）。${t ? '对方说：' + t : ''}`, [401, 402, 403, 404].includes(res.status));
       }
       const c = e.claude ? j?.content?.filter?.(x => x.type === 'text').map(x => x.text).join('') : j?.choices?.[0]?.message?.content, out = Array.isArray(c) ? c.map(x => x?.text || '').join('') : c;
       if (!j || typeof out !== 'string') throw new Fail('shape', '对方的回答不是对话接口的格式，地址可能写错了。', !j); if (!out.trim()) throw new Fail('empty', '模型回了空内容。'); return out;
@@ -175,20 +176,22 @@ function spell(G, p, r, a) {
   if (r.t === 'yes') return a ? '发动' : '不发动'; if (r.t === 'option') return a === null ? '不发动' : String(r.opts.find(o => o[0] === a)[1]); if (r.t === 'pick') return cs([].concat(a)); if (r.t === 'give') return a ? `把${cs(a.cards)}交给${ts(a.targets)}` : '不发动';
   return r.t === 'targets' ? ts(a) || '不选' : cs(a) || '不出';
 }
-/* 一次完整的决定。答案不合规则会指出来再问一次；还不行就抛错，由调用的人换电脑来选。返回 {a, why, pick, calls} */
-async function decide(G, p, r, sig) {
+/* 模型显示出来的名字：去掉前面的厂商路径 */
+const title = m => clean(m.model).split('/').pop().slice(0, 40) || '没填模型名';
+/* 让模型 m 做一次完整的决定。答案不合规则会指出来再问一次；还不行就抛错，由调用的人换电脑来选。返回 {a, why, pick, calls} */
+async function decide(m, G, p, r, sig) {
   const {q, must} = question(G, p, r); if (q === undefined) return {a: must, calls: 0};
   const msgs = [{role: 'system', content: RULES}, {role: 'user', content: `${table(G, p)}\n\n现在要你决定：\n${q}`}]; let bad = '';
   for (let i = 1; i < 3; i++) {
-    const s = await call(msgs, sig), o = dig(s), x = read(G, p, r, o); if (!x.no) { const w = clean(o.reason).slice(0, 80), pick = spell(G, p, r, x.a), m = mem(G, p); m.said = [...m.said, `${pick}${w ? '：' + w : ''}`].slice(-5); return {a: x.a, why: w, pick, calls: i}; }
+    const s = await call(m, msgs, sig), o = dig(s), x = read(G, p, r, o); if (!x.no) { const w = clean(o.reason).slice(0, 80), pick = spell(G, p, r, x.a), me = mem(G, p); me.said = [...me.said, `${pick}${w ? '：' + w : ''}`].slice(-5); return {a: x.a, why: w, pick, calls: i, by: title(m)}; }
     bad = x.no; msgs.push({role: 'assistant', content: s.slice(-1500)}, {role: 'user', content: `这个回答不行：${bad}。重新选，只回答 JSON 对象。`});
   }
   throw new Fail('rule', `连着两次答得不合规则：${bad}。`);
 }
 /* 试一下接口通不通 */
-const test = async sig => { const s = await call([{role: 'system', content: '只回答一个 JSON 对象，不要写别的。'}, {role: 'user', content: '回答 {"ok":true}'}], sig); return dig(s) ? '' : '通了，但模型没按要求的格式回答，打牌时可能常要电脑代打。'; };
+const test = async (m, sig) => { const s = await call(m, [{role: 'system', content: '只回答一个 JSON 对象，不要写别的。'}, {role: 'user', content: '回答 {"ok":true}'}], sig); return dig(s) ? '' : '通了，但模型没按要求的格式回答，打牌时可能常要电脑代打。'; };
 /* 记进对局记录的“电脑思路”，和电脑自己的决策依据放在一起 */
-const note = (G, p, r, x) => { if (G.notes && x.calls) G.logs.push({s: x.why, cls: 'why', round: G.round, turn: G.turnNo, ph: G.ph || '', step: G.step, d: {p: p.i, role: p.role, hp: p.hp, pick: x.pick, mode: 'llm', rows: [], hand: p.hand.map(c => G.cn(c)), ...(r.t === 'play' ? {} : {ask: r.title}), ...(r.tag === 'clear' && Array.isArray(x.a) && !x.a.length ? {no: 1} : {})}}); };
-CD.LLM = {cfg, endpoint, ready, call, test, decide, note, question, read, table, RULES, Fail, dig, clean};
+const note = (G, p, r, x) => { if (G.notes && x.calls) G.logs.push({s: x.why, cls: 'why', round: G.round, turn: G.turnNo, ph: G.ph || '', step: G.step, d: {p: p.i, role: p.role, hp: p.hp, pick: x.pick, mode: 'llm', by: x.by, rows: [], hand: p.hand.map(c => G.cn(c)), ...(r.t === 'play' ? {} : {ask: r.title}), ...(r.tag === 'clear' && Array.isArray(x.a) && !x.a.length ? {no: 1} : {})}}); };
+CD.LLM = {cfg, endpoint, ready, call, test, decide, title, note, question, read, table, RULES, Fail, dig, clean};
 if (typeof module !== 'undefined') module.exports = CD;
 })(typeof window !== 'undefined' ? window : globalThis);

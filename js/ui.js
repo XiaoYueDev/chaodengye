@@ -305,12 +305,12 @@ function tally(R, i) {
 }
 /* 一条决策依据 */
 function whyHTML(l, cur) {
-  const d = l.d, p = G.ps[d.p], play = !d.ask, more = Math.max(0, (d.rows || []).length - 10), feel = v => v >= .8 ? 'bad' : v <= -.8 ? 'pal' : '', nm = p === me ? d.mode === 'llm' ? '你（大模型）' : '你（托管）' : p.n, about = play ? '' : (d.ask.match(/「[^」]+」/) || d.ask.match(/【[^】]+】/) || [''])[0];
+  const d = l.d, p = G.ps[d.p], play = !d.ask, more = Math.max(0, (d.rows || []).length - 10), feel = v => v >= .8 ? 'bad' : v <= -.8 ? 'pal' : '', nm = p === me ? d.mode === 'llm' ? `你（${d.by}）` : '你（托管）' : p.n, about = play ? '' : (d.ask.match(/「[^」]+」/) || d.ask.match(/【[^】]+】/) || [''])[0];
   const rows = (d.rows || []).filter((r, i) => i < 10 || r[2]).map(r => `<tr class="${r[2] ? 'on' : ''}"><td>${r[2] ? ic('ok') : ''}</td><td>${rich(r[0], true)}${r[3] ? `<em>${r[3]}</em>` : ''}</td><td>${r[1]}</td></tr>`).join('');
   const see = (d.see || []).map(([i, a, k]) => `<span class="${feel(a)}">${G.ps[i] === me ? '你' : G.ps[i].n} <b>${CD.feel(a)} ${a}</b>${play ? `<em>想打 ${k}</em>` : ''}</span>`).join('');
-  return `<details class="wy"><summary>${p === cur && play ? '' : `<b>${nm}</b>`}<span>${d.mode === 'llm' && p !== me ? '<em>大模型</em>' : ''}${about ? `<em>${rich(about, true)}</em>` : ''}${play ? '' : rich(d.pick, true) + (l.s ? '：' : '')}${rich(l.s, true)}</span></summary><div>${d.ask ? `<p class="wq">${rich(d.ask, true)}</p>` : ''}${rows ? `<table>${rows}</table>` : ''}${more ? `<p class="wn">还有 ${more} 个更低的没列出</p>` : ''}
+  return `<details class="wy"><summary>${p === cur && play ? '' : `<b>${nm}</b>`}<span>${d.mode === 'llm' && p !== me ? `<em>${d.by}</em>` : ''}${about ? `<em>${rich(about, true)}</em>` : ''}${play ? '' : rich(d.pick, true) + (l.s ? '：' : '')}${rich(l.s, true)}</span></summary><div>${d.ask ? `<p class="wq">${rich(d.ask, true)}</p>` : ''}${rows ? `<table>${rows}</table>` : ''}${more ? `<p class="wn">还有 ${more} 个更低的没列出</p>` : ''}
     ${d.skip?.length ? `<p><b>能用但没打算用</b>${rich(d.skip.join('、'), true)}</p>` : ''}${d.hand ? `<p><b>当时手牌</b>${d.hand.length ? rich(d.hand.join('、'), true) : '没有'}</p>` : ''}<p><b>自己</b>${ROLES[d.role].n}，体力 ${d.hp}</p>${see ? `<p class="see"><b>怎么看别人</b>${see}</p>` : ''}
-    ${d.mode === 'llm' ? '<p class="wn">这一步由大模型决定，理由是它自己写的。</p>' : d.mode === 'easy' ? '<p class="wn">先后分是给每种牌、每个技能定好的次序，高的先做，不是胜率。</p>' : d.mode === 'hard' ? `<p class="wn">胜率是把看不到的牌和身份随机补上，试打到后面 ${CD.THINK.turns} 个回合估出来的。只试了 8 遍的，是第一轮就淘汰的。${d.late ? '这一步时间不够，没试完。' : ''}</p>` : d.rows?.length && /分$/.test(d.rows[0][1]) ? '<p class="wn">分数是这张牌留在手里的价值。</p>' : ''}</div></details>`;
+    ${d.mode === 'llm' ? `<p class="wn">这一步由大模型 ${d.by} 决定，理由是它自己写的。</p>` : d.mode === 'easy' ? '<p class="wn">先后分是给每种牌、每个技能定好的次序，高的先做，不是胜率。</p>' : d.mode === 'hard' ? `<p class="wn">胜率是把看不到的牌和身份随机补上，试打到后面 ${CD.THINK.turns} 个回合估出来的。只试了 8 遍的，是第一轮就淘汰的。${d.late ? '这一步时间不够，没试完。' : ''}</p>` : d.rows?.length && /分$/.test(d.rows[0][1]) ? '<p class="wn">分数是这张牌留在手里的价值。</p>' : ''}</div></details>`;
 }
 /* 一步：第一条是做了什么，其余是引出的结果。相连的小事并成一行 */
 function stepHTML(st, cur, why) {
@@ -377,7 +377,7 @@ const PACT = {ready: ['未用', '还没用，每局一次'], live: ['生效中',
 const pacts = p => p.sk.map(k => [k, CD.skillState(G, p, k)]).filter(x => x[1]);
 const pactSay = (k, s) => `${k.once ? '限定技' : '使命技'}「${k.n}」${PACT[s][1]}`;
 function status(p) {
-  const st = []; if (p.alive && drives(p)) st.push('这个座位由大模型操纵'); if (p.veil) st.push('隐匿中：没有技能和体力值，自己的回合开始时，或要扣减体力时登场，那次扣减会被防止'); if (p.judge.length) st.push('判定区有' + p.judge.map(j => `【${KINDS[CD.jk(j)].n}】`).join('')); if (p.link) { const l = G.ps.filter(q => q !== p && q.alive && q.link); st.push(`【${KINDS.cable.n}】横置中：受到火焰或雷电伤害后解开，${l.length ? '并把伤害传给' + l.map(q => q === me ? '你' : q.n).join('、') : '再有别人横置，伤害就会传过去'}`); } if (p.h.clan) { const l = G.ps.filter(q => q !== p && q.alive && q.h.clan === p.h.clan); st.push(`${p.h.clan}一族：${l.length ? '同场的同族有' + l.map(q => q === me ? '你' : q.n).join('、') : '场上没有其他同族'}`); } if (p.stun) st.push('翻面中：下个回合跳过，并翻回正面'); for (const [k, x] of pacts(p)) st.push(pactSay(k, x)); for (const x of badges(p)) st.push(x.say);
+  const st = []; if (p.alive && drives(p)) st.push(`这个座位由大模型操纵：${esc(LLM.title(driver(p)))}`); if (p.veil) st.push('隐匿中：没有技能和体力值，自己的回合开始时，或要扣减体力时登场，那次扣减会被防止'); if (p.judge.length) st.push('判定区有' + p.judge.map(j => `【${KINDS[CD.jk(j)].n}】`).join('')); if (p.link) { const l = G.ps.filter(q => q !== p && q.alive && q.link); st.push(`【${KINDS.cable.n}】横置中：受到火焰或雷电伤害后解开，${l.length ? '并把伤害传给' + l.map(q => q === me ? '你' : q.n).join('、') : '再有别人横置，伤害就会传过去'}`); } if (p.h.clan) { const l = G.ps.filter(q => q !== p && q.alive && q.h.clan === p.h.clan); st.push(`${p.h.clan}一族：${l.length ? '同场的同族有' + l.map(q => q === me ? '你' : q.n).join('、') : '场上没有其他同族'}`); } if (p.stun) st.push('翻面中：下个回合跳过，并翻回正面'); for (const [k, x] of pacts(p)) st.push(pactSay(k, x)); for (const x of badges(p)) st.push(x.say);
   if (p.t.only) st.push('本回合只能对' + p.t.only.map(t => t.n).join('、') + '用牌'); const ban = Object.keys(p.ban).filter(s => p.ban[s] && p.ban[s] !== 'mech').map(s => CD.SLOTS[s]); if (ban.length) st.push('没有' + ban.join('、') + '栏');
   return st;
 }
@@ -399,7 +399,7 @@ function menu() {
   bindVol($('sheet')); $('m1').onclick = () => { close(); $('btnAuto').onclick(); }; $('m3').onclick = rules; if (LLM) $('m4').onclick = llmPanel;
 }
 $('btnMore').onclick = menu;
-const setBtns = () => { $('btnAuto').textContent = auto ? '托管中' : '托管'; $('btnSpeed').textContent = SPEED[opt.speed][0]; $('btnTag').innerHTML = `${mark('snuff')}<i>自动标</i>${opt.tag === false ? '关' : '开'}`; $('btnTag').setAttribute('aria-label', '自动标记'); $('btnTag').setAttribute('aria-pressed', opt.tag !== false); $('btnSound').textContent = opt.sound ? '声音开' : '声音关'; $('btnMute').innerHTML = ic(opt.sound ? 'on' : 'off'); $('btnMute').setAttribute('aria-label', opt.sound ? '关声音' : '开声音'); $('btnAuto').className = auto ? 'on' : ''; $('btnAuto').setAttribute('aria-pressed', auto); if (LLM) { const k = LLM.ready() ? lm.seats.filter(i => i < (G ? G.ps.length : opt.n)).length : 0, t = halt ? ' 停' : k ? ' ' + k : ''; $('btnLLM').innerHTML = `${ic('chat')}<span>大模型${t}</span>`; $('btnLLM2').innerHTML = `${ic('chat')}<i>大模型</i>${t}`; for (const b of [$('btnLLM'), $('btnLLM2')]) { b.classList.toggle('on', !!k && !halt); b.classList.toggle('off', !!halt); b.setAttribute('aria-label', halt ? '大模型，已停下' : k ? `大模型，管着 ${k} 个座位` : '接入大模型'); } } };
+const setBtns = () => { $('btnAuto').textContent = auto ? '托管中' : '托管'; $('btnSpeed').textContent = SPEED[opt.speed][0]; $('btnTag').innerHTML = `${mark('snuff')}<i>自动标</i>${opt.tag === false ? '关' : '开'}`; $('btnTag').setAttribute('aria-label', '自动标记'); $('btnTag').setAttribute('aria-pressed', opt.tag !== false); $('btnSound').textContent = opt.sound ? '声音开' : '声音关'; $('btnMute').innerHTML = ic(opt.sound ? 'on' : 'off'); $('btnMute').setAttribute('aria-label', opt.sound ? '关声音' : '开声音'); $('btnAuto').className = auto ? 'on' : ''; $('btnAuto').setAttribute('aria-pressed', auto); if (LLM) { const on = [...Array(G ? G.ps.length : opt.n).keys()].map(modelAt).filter(m => m && LLM.ready(m)), halt = on.some(m => halts.has(m.id)), k = on.length, t = halt ? ' 停' : k ? ' ' + k : ''; $('btnLLM').innerHTML = `${ic('chat')}<span>大模型${t}</span>`; $('btnLLM2').innerHTML = `${ic('chat')}<i>大模型</i>${t}`; for (const b of [$('btnLLM'), $('btnLLM2')]) { b.classList.toggle('on', !!k && !halt); b.classList.toggle('off', !!halt); b.setAttribute('aria-label', halt ? '大模型，已停下' : k ? `大模型，管着 ${k} 个座位` : '接入大模型'); } } };
 $('btnSpeed').onclick = () => { opt.speed = (opt.speed + 1) % 3; store.set('opt', opt); setBtns(); };
 const setTag = v => { opt.tag = v; store.set('opt', opt); setBtns(); };
 $('btnTag').onclick = () => setTag(opt.tag === false);
@@ -418,48 +418,95 @@ $('btnAuto').onclick = () => { if (net) { net.auto(!auto); return; } auto = !aut
 
 /* ---------- 大模型替座位打牌（js/llm.js） ---------- */
 /* 只有单人版开放：联机版的首页有 btnNet，那里不露入口，也不会接管任何座位 */
-const LLM = $('btnNet') ? null : CD.LLM, lm = {url: '', model: '', wait: 60, keep: true, seats: [], ...store.get('llm', {})};
-/* mull：正在等大模型回答的那次；halt：停下来的原因，停下后由电脑（自己的座位由自己）接着打；sent、subs：这一局问了几次、几次换电脑代打 */
-let mull = null, halt = '', miss = 0, sent = 0, subs = 0;
-if (LLM) Object.assign(LLM.cfg, {url: lm.url, model: lm.model, wait: lm.wait, key: store.get('llm-key', '')});
-const saveLM = () => { const {url, model, wait, key} = LLM.cfg; Object.assign(lm, {url, model, wait}); store.set('llm', lm); if (lm.keep && key) store.set('llm-key', key); else try { localStorage.removeItem('cdy-llm-key'); } catch (e) { /* 无痕模式 */ } };
-const seated = i => lm.seats.includes(i), drives = p => !!LLM && !halt && !skipAll && LLM.ready() && seated(p.i) && !(p === me && auto);
+const LLM = $('btnNet') ? null : CD.LLM, lm = {list: [], wait: 60, keep: true, at: {}, ...store.get('llm', {})}, LMAX = 8;
+/* lm.list：存下的几个模型（不带 Key），lm.at：座位 → 模型的 id。Key 另存一份，关掉“记住 Key”就不存 */
+if (LLM) {
+  if (lm.url || lm.model) { lm.list = [{id: 1, url: lm.url || '', model: lm.model || ''}]; lm.at = Object.fromEntries((lm.seats || []).map(i => [i, 1])); const k = store.get('llm-key', ''); if (k) store.set('llm-keys', {1: k}); } // 头一版只能存一个
+  delete lm.url; delete lm.model; delete lm.seats; try { localStorage.removeItem('cdy-llm-key'); } catch (e) { /* 无痕模式 */ }
+  const keys = store.get('llm-keys', {}); LLM.cfg.wait = lm.wait; LLM.cfg.list = lm.list.map(m => ({...m, key: keys[m.id] || ''})); if (!LLM.cfg.list.length) LLM.cfg.list.push({id: 1, url: '', key: '', model: ''});
+}
+/* mull：正在等大模型回答的那次；halts：停下来的模型 → 原因，停下后它的座位由电脑（自己的座位由自己）接着打；misses：各模型连着几次没接通；sent、subs：这一局问了几次、几次换电脑代打 */
+let mull = null, halts = new Map(), misses = new Map(), sent = 0, subs = 0, lmOn = 0;
+const saveLM = () => { const c = LLM.cfg; lm.wait = c.wait; lm.list = c.list.map(({id, url, model}) => ({id, url, model})); store.set('llm', lm); if (lm.keep) store.set('llm-keys', Object.fromEntries(c.list.filter(m => m.key).map(m => [m.id, m.key]))); else try { localStorage.removeItem('cdy-llm-keys'); } catch (e) { /* 无痕模式 */ } };
+const esc = t => String(t).replace(/[<>&"]/g, x => `&#${x.charCodeAt(0)};`), modelAt = i => LLM ? LLM.cfg.list.find(m => m.id === lm.at[i]) : null, lmNo = m => LLM.cfg.list.indexOf(m) + 1;
+/* 现在管着这个座位的模型；没有、没填好、停下了、托管或快进中都返回空 */
+const driver = p => { const m = modelAt(p.i); return m && !halts.has(m.id) && !skipAll && LLM.ready(m) && !(p === me && auto) ? m : null; }, drives = p => !!driver(p);
 function pilot(g, p, r) {
-  if (g !== G || !drives(p)) return null; if (r.poll && p === me && mute.has(r.poll)) return null;
+  const m = g === G && driver(p); if (!m) return null; if (r.poll && p === me && mute.has(r.poll)) return null;
   return (async () => {
-    const ctl = new AbortController(), m = mull = {p, play: r.t === 'play', ctl}, back = () => g !== G ? r.none ?? null : p.human ? ask(p, r) : r.ai ? r.ai() : r.none ?? null; render();
-    try { const x = await LLM.decide(g, p, r, ctl.signal); if (g !== G) return r.none ?? null; miss = 0; sent += x.calls; LLM.note(g, p, r, x); return x.a; }
+    const ctl = new AbortController(), w = mull = {g, p, m, play: r.t === 'play', open: p === me || g.cur === p, ctl}, back = () => g === G && p.human ? ask(p, r) : r.ai ? r.ai() : r.none ?? null; render(); muse();
+    try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; LLM.note(g, p, r, x); return x.a; }
     catch (e) {
-      if (!(e instanceof LLM.Fail)) console.error(e); if (g !== G || e.k === 'stop') return back(); sent++; subs++; if (e.k !== 'rule') miss++; // 答得不合规则只换电脑打这一步；接口不通就停下来说清楚
-      if (e.stop || miss >= 3) { halt = e.message || '出错了。'; stopped(); return back(); } return r.ai ? r.ai() : r.none ?? null;
-    } finally { if (mull === m) mull = null; setBtns(); if (g === G) render(); }
+      if (!(e instanceof LLM.Fail)) console.error(e); if (g !== G || e.k === 'stop') return back(); sent++; subs++; if (e.k !== 'rule') misses.set(m.id, (misses.get(m.id) || 0) + 1); // 答得不合规则只换电脑打这一步；接口不通就停下来说清楚
+      if (e.stop || misses.get(m.id) >= 3) { halts.set(m.id, e.message || '出错了。'); stopped(m); return back(); } return r.ai ? r.ai() : r.none ?? null;
+    } finally { if (mull === w) mull = null; muse(); setBtns(); if (g === G) render(); }
   })();
 }
-function stopped() { if (!$('modal').hidden) return; modal(say('lose', '大模型停了', `<p>${halt}</p><p>${seated(0) ? '你的座位交还给你，其他座位先由电脑接着打。' : '它管的座位先由电脑接着打。'}改好设置，或点“再试一次”，就会接回去。</p>`, '<div class="row"><button id="lmS">改设置</button><button class="ok" id="lmR">再试一次</button></div>')); $('lmS').onclick = llmPanel; $('lmR').onclick = () => { resume(); close(); }; }
-const resume = () => { halt = ''; miss = 0; setBtns(); };
-/* 正在等的那次，如果条件已经变了（收回座位、托管、快进、换了接口），就不等了 */
-const unmull = force => { if (mull && (force || !drives(mull.p))) mull.ctl.abort(); };
+function stopped(m) { const g = G; if (!$('modal').hidden) { setTimeout(() => { if (g === G && !g.over && halts.has(m.id)) stopped(m); }, 600); return; } /* 正开着别的弹窗，等它关了再说 */ const mine = modelAt(0) === m; modal(say('lose', '大模型停了', `<p><b>${esc(LLM.title(m))}</b>：${halts.get(m.id)}</p><p>${mine ? '你的座位交还给你，它管的其他座位先由电脑接着打。' : '它管的座位先由电脑接着打。'}改好设置，或点“再试一次”，就会接回去。</p>`, '<div class="row"><button id="lmS">改设置</button><button class="ok" id="lmR">再试一次</button></div>')); $('lmS').onclick = () => { lmOn = m.id; llmPanel(); }; $('lmR').onclick = () => { resume(m); close(); }; }
+const resume = m => { halts.delete(m.id); misses.delete(m.id); setBtns(); };
+/* 正在等的那次，如果条件已经变了（收回座位、换了模型、托管、快进、改了接口），就不等了 */
+const unmull = force => { if (mull && (force || driver(mull.p) !== mull.m)) mull.ctl.abort(); };
+/* 等大模型时，台面中间写它在忙什么：几秒换一句。别人是在响应时不说是谁，免得漏出谁手里有什么牌 */
+const MUSE = {
+  play: ['正在翻箱倒柜', '正在琢磨怎么使坏', '正在挑谁好欺负', '正在掐指一算', '正在跟自己吵架', '正在假装胸有成竹', '正在数大家还剩几张牌', '正在偷看你的表情', '正在把坏主意排个队', '正在憋大招', '正在给自己打气', '突然笑了一下，不太妙'],
+  own: ['正在挠头', '正在拿主意', '正在左右为难', '正在心里抛铜钱', '正在反复掂量', '正在嘀嘀咕咕'],
+  drop: ['正在忍痛割爱', '正在挑哪张最不心疼', '正在跟手里的牌告别'],
+  mine: ['正在替你翻箱倒柜', '正在替你琢磨怎么使坏', '正在替你掐指一算', '正在替你拿主意', '正在替你憋大招', '正在替你左右为难'],
+  hush: ['有人在咬嘴唇', '有人在偷偷摸牌', '有人屏住了呼吸', '有人在使眼色', '有人在假装看风景', '空气忽然安静了'],
+  long: ['想得茶都凉了', '好像在下一盘大棋', '正在假装没听见催促', '灯油都快烧完了，还在想']};
+let mu = null;
+function muse() {
+  const w = mull && mull.g === G && !G.over ? mull : null; let el = $('muse');
+  if (!w) { if (mu) { clearInterval(mu.tick); const old = mu; mu.off ||= setTimeout(() => { if (mu === old) { mu = null; $('muse')?.classList.remove('on'); } }, 260); } return; }
+  const who = w.open ? w.p : null, kind = w.p === me ? 'mine' : !who ? 'hush' : w.play ? 'play' : G.ph === 'drop' ? 'drop' : 'own';
+  if (mu && mu.g === G && mu.who === who && mu.kind === kind) { clearTimeout(mu.off); mu.off = 0; clearInterval(mu.tick); } else { if (mu) { clearTimeout(mu.off); clearInterval(mu.tick); el?.classList.remove('on'); } mu = {g: G, who, kind, n: 0, said: ''}; }
+  mu.t0 = Date.now(); const my = mu;
+  if (!el) { el = document.createElement('div'); el.id = 'muse'; el.setAttribute('role', 'status'); $('arena').append(el); }
+  const say = () => { const s = (Date.now() - my.t0) / 1000, l = MUSE[s > 14 && my.n % 2 && my.who ? 'long' : my.kind].filter(x => x !== my.said); my.n++; my.said = l[Math.random() * l.length | 0]; const b = el.querySelector('b'); b.innerHTML = `${my.who && my.who !== me ? `<u>${hd(my.who).n}</u>` : ''}<span>${my.said}</span><i></i><i></i><i></i>`; if (!calm) b.animate([{opacity: 0, transform: 'translateY(7px)'}, {opacity: 1, transform: 'none'}], 260); museAt(); };
+  const secs = () => { const s = (Date.now() - my.t0) / 1000 | 0; el.querySelector('small').textContent = ['AI 正在思考', my.who ? LLM.title(mull?.m || w.m) : '', s > 4 ? s + ' 秒' : ''].filter(Boolean).join(' · '); };
+  const show = () => { if (mu !== my || !mull) return; if (!el.classList.contains('on')) { el.innerHTML = `${my.who ? `<span class="mp">${face(my.who)}</span>` : `<span class="mp">${ic('eye')}</span>`}<div><b></b><small></small></div><span class="mz"><i></i><i></i><i></i></span>`; say(); el.classList.add('on'); } secs(); museAt(); };
+  let k = 0; if (el.classList.contains('on')) show(); else setTimeout(show, 350);
+  my.tick = setInterval(() => { if (!mull || mull.g !== G || G.over) { muse(); return; } if (!el.classList.contains('on')) return; if (++k % 3 === 0) say(); secs(); museAt(); }, 1000);
+}
+/* 台面有牌时放在它上方，没有时放正中；手机上地方小，就盖住那一行标题 */
+function museAt() {
+  const el = $('muse'); if (!mu || !el) return; const A = box($('arena')), S = box($('stage')), f = $('played').firstElementChild, P = f && box(f), h = el.offsetHeight, top = P && P.height ? Math.max(S.top + 2, P.top - h - 12) : (S.top + S.bottom - h) / 2; el.style.top = Math.round(top - A.top) + 'px'; $('arena').classList.toggle('mused', !!P && P.height > 0 && top + h > P.top);
+}
 const NTH = ['你', '下家', '第二家', '第三家', '第四家', '第五家', '第六家', '第七家'];
 function llmPanel() {
-  const c = LLM.cfg, inG = G && !$('game').hidden, n = inG ? G.ps.length : opt.n, name = i => inG ? i ? hd(G.ps[i]).n : '你' : i === n - 1 ? '上家' : NTH[i];
-  modal(head('大模型') + `<div class="lm"><p class="lead">填好自己的接口，就能让大模型替任意座位打牌，你自己的也行。</p>
+  const C = LLM.cfg, inG = G && !$('game').hidden, n = inG ? G.ps.length : opt.n, name = i => inG ? i ? hd(G.ps[i]).n : '你' : i === n - 1 ? '上家' : NTH[i], all = s => [...$('sheet').querySelectorAll(s)]; let c = C.list.find(m => m.id === lmOn) || C.list[0];
+  modal(head('大模型') + `<div class="lm"><p class="lead">填好自己的接口，就能让大模型替任意座位打牌，你自己的也行。可以存几个模型，各管各的座位。</p>
+    <div class="lmm"><div class="lmb" id="lmL" role="group" aria-label="存下的模型"></div>
     <div class="lmf"><label><span>接口地址</span><input id="lmU" type="url" inputmode="url" placeholder="https://…/v1" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p id="lmE"></p>
     <label><span>Key</span><input id="lmK" type="password" placeholder="本机的模型可以不填" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <label><span>模型名</span><input id="lmM" type="text" placeholder="照服务商写的填" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
-    <div class="lmt"><button id="lmT">试一下接口</button><p id="lmO" role="status"></p></div>
-    <h3>哪些座位交给大模型</h3><div class="lms n${n}">${Array.from({length: n}, (_, i) => `<button data-i="${i}" style="grid-area:${i ? CELL[n - 1][i - 1] : n > 5 ? '2/3' : '2/2/3/4'}">${inG ? fc(G.ps[i]) : ic(i ? 'ppl' : 'sun')}<b>${name(i)}</b><em></em></button>`).join('')}</div><div class="lmq"><button data-a="o">其他人全选</button><button data-a="a">全选</button><button data-a="">清空</button></div>
+    <label><span>模型名</span><input id="lmM" type="text" placeholder="照服务商写的填" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="lmt"><p id="lmO" role="status"></p><div><button id="lmD" class="del">${ic('drop')}<span></span></button><button id="lmT">${ic('bolt')}试一下接口</button></div></div></div></div>
+    <h3>哪些座位交给大模型</h3><div class="lmb" id="lmB" role="group" aria-label="交给哪个模型"></div><p class="lmh" id="lmH"></p><div class="lmq" role="group" aria-label="一次选好">${[['o', 'ppl', '其他人'], ['a', 'chat', '所有人'], ['', 'hand', '都不交']].map(([a, i, t]) => `<button data-a="${a}">${ic(i)}${t}</button>`).join('')}</div><div class="lms n${n}">${Array.from({length: n}, (_, i) => `<button data-i="${i}" style="grid-area:${i ? CELL[n - 1][i - 1] : n > 5 ? '2/3' : '2/2/3/4'}">${inG ? fc(G.ps[i]) : ic(i ? 'ppl' : 'sun')}<b>${name(i)}</b><em></em></button>`).join('')}</div>
     <div class="tgr">${ic('round')}<b>最多等</b><div class="seg" id="lmW">${[30, 60, 120].map(x => `<button data-v="${x}">${x}秒</button>`).join('')}</div><p>每一步等这么久还没回答，或答得不合规则，就由电脑代打这一步。</p></div>
-    <div class="tgr">${ic('key')}<b>记住 Key</b><div class="seg" id="lmP"><button data-v="1">开</button><button data-v="">关</button></div><p>只存在这台设备的浏览器里，只发给上面的地址。关掉后，刷新网页就要重填。公用电脑请关掉。</p></div>
+    <div class="tgr">${ic('key')}<b>记住 Key</b><div class="seg" id="lmP"><button data-v="1">开</button><button data-v="">关</button></div><p>只存在这台设备的浏览器里，每个 Key 只发给它自己的接口地址。关掉后，刷新网页就要重填。公用电脑请关掉。</p></div>
     <ul class="lmn"><li>${ic('bolt')}用的是你自己的额度。八人局里，一个座位一局大约要问 40 次。</li><li>${ic('eye')}大模型只看得到它那个座位能看到的东西，不知道别人的手牌和身份。</li><li>${ic('book')}它每一步的理由，在对局记录里点“电脑思路”就能看到。</li></ul><p id="lmC" class="lmc"></p></div>`, 'llm');
+  const chip = m => `<button data-id="${m.id}" aria-pressed="${m === c}" class="${halts.has(m.id) ? 'bad' : ''}"><i class="mno m${lmNo(m)}">${lmNo(m)}</i><span>${m.model.trim() ? esc(LLM.title(m)) : '新模型'}</span></button>`;
   const E = () => { const e = LLM.endpoint(c.url); $('lmE').textContent = !c.url ? '支持 OpenAI 格式的对话接口，也支持 Anthropic 的。' : e ? '会请求 ' + e.url : '地址看不懂，应该像 https://…/v1 这样。'; $('lmE').className = c.url && !e ? 'bad' : ''; };
-  const S = () => { for (const b of $('sheet').querySelectorAll('.lms button')) { const on = seated(+b.dataset.i); b.setAttribute('aria-pressed', on); b.lastChild.textContent = on ? '大模型' : +b.dataset.i ? '电脑' : '自己打'; } const k = lm.seats.filter(i => i < n).length; $('lmC').textContent = halt ? '停下了：' + halt : k && !LLM.ready() ? '座位选好了，还差接口地址和模型名。' : inG && sent ? `这一局问了 ${sent} 次${subs ? `，其中 ${subs} 步由电脑代打` : ''}。` : ''; $('lmC').hidden = !$('lmC').textContent; };
-  let T = null; const put1 = (t, k = '') => { $('lmO').textContent = t; $('lmO').className = k; }, edit = (id, k) => { $(id).value = c[k]; $(id).oninput = () => { c[k] = $(id).value.trim(); saveLM(); halt = ''; miss = 0; T?.abort(); T = null; $('lmT').disabled = false; put1(''); E(); S(); setBtns(); unmull(true); }; }; edit('lmU', 'url'); edit('lmK', 'key'); edit('lmM', 'model');
-  $('lmT').onclick = async () => { const t = T = new AbortController(); $('lmT').disabled = true; put1('正在试…'); let m = '', bad = false; try { m = await LLM.test(t.signal) || '通了，可以用。'; } catch (e) { m = e.message; bad = true; } if (T !== t || !$('lmO')) return; T = null; $('lmT').disabled = false; if (!bad) resume(); put1(m, bad ? 'bad' : 'ok'); S(); };
-  const pick = l => { lm.seats = l.sort((a, b) => a - b); saveLM(); S(); setBtns(); unmull(); if (G) render(); };
-  for (const b of $('sheet').querySelectorAll('.lms button')) b.onclick = () => { const i = +b.dataset.i; pick(seated(i) ? lm.seats.filter(x => x !== i) : [...lm.seats, i]); };
-  for (const b of $('sheet').querySelectorAll('.lmq button')) b.onclick = () => pick(b.dataset.a ? [...Array(n).keys()].slice(b.dataset.a === 'o' ? 1 : 0) : []);
-  const seg = (id, get, set) => { const l = [...$(id).children], on = () => l.forEach(b => { const x = b.dataset.v === String(get()); b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', x); }); on(); l.forEach(b => { b.onclick = () => { set(b.dataset.v); saveLM(); on(); }; }); }; seg('lmW', () => c.wait, v => { c.wait = +v; }); seg('lmP', () => lm.keep ? 1 : '', v => { lm.keep = !!v; });
-  E(); S(); modalClose = () => { T?.abort(); close(); takeOver(); }; $('sheet').querySelector('[data-x]').onclick = modalClose;
+  const S = () => {
+    $('lmL').innerHTML = C.list.map(chip).join('') + (C.list.length < LMAX ? `<button class="add" id="lmA">＋ 添加模型</button>` : ''); $('lmB').innerHTML = C.list.map(chip).join(''); $('lmB').hidden = $('lmH').hidden = $('lmD').hidden = C.list.length < 2;
+    for (const b of all('.lmb [data-id]')) b.onclick = () => go(C.list.find(m => m.id === +b.dataset.id)); if ($('lmA')) $('lmA').onclick = () => { const m = {id: Math.max(0, ...C.list.map(m => m.id)) + 1, url: '', key: '', model: ''}; C.list.push(m); saveLM(); go(m); $('lmU').focus(); };
+    $('lmH').innerHTML = `点座位，交给<b>${c.model.trim() ? esc(LLM.title(c)) : '新模型'}</b>，再点一下收回。`;
+    for (const b of all('.lms button')) { const i = +b.dataset.i, m = modelAt(i); b.setAttribute('aria-pressed', !!m); b.lastChild.innerHTML = m ? `<i class="mno m${lmNo(m)}">${lmNo(m)}</i>${m.model.trim() ? esc(LLM.title(m)) : '大模型'}` : i ? '电脑' : '自己打'; b.title = m ? m.model : ''; }
+    const on = [...Array(n).keys()].map(modelAt), k = on.filter(m => m === c).length, now = !on.some(Boolean) ? '' : k === n ? 'a' : k === n - 1 && !on[0] ? 'o' : null; for (const b of all('.lmq button')) b.setAttribute('aria-pressed', b.dataset.a === now);
+    const off = C.list.filter(m => halts.has(m.id)), bare = on.filter((m, i) => m && !LLM.ready(m) && on.indexOf(m) === i); $('lmC').innerHTML = [...off.map(m => `${esc(LLM.title(m))} 停下了：${halts.get(m.id)}`), ...bare.map(m => `${lmNo(m)} 号模型有座位了，还差接口地址或模型名。`), inG && sent ? `这一局问了 ${sent} 次${subs ? `，其中 ${subs} 步由电脑代打` : ''}。` : ''].filter(Boolean).join('<br>'); $('lmC').hidden = !$('lmC').innerHTML;
+  };
+  let T = null, sure = 0; const put1 = (t, k = '') => { $('lmO').innerHTML = `${ic({ok: 'ok', bad: 'no', go: 'round'}[k] || 'eye')}<span></span>`; $('lmO').lastChild.textContent = t || '填好后试一下，看通不通。'; $('lmO').className = k; }, drop = on => { clearTimeout(sure); sure = on ? setTimeout(() => $('lmD') && drop(false), 4000) : 0; $('lmD').lastChild.textContent = on ? '再点一次删除' : '删除'; $('lmD').classList.toggle('arm', on); };
+  const halt0 = () => { T?.abort(); T = null; $('lmT').disabled = false; put1(halts.get(c.id) || '', halts.has(c.id) ? 'bad' : ''); };
+  /* 换到另一个模型：表单、按钮都跟着换 */
+  const go = m => { c = m; lmOn = m.id; $('lmU').value = c.url; $('lmK').value = c.key; $('lmM').value = c.model; drop(false); halt0(); E(); S(); };
+  for (const [id, k] of [['lmU', 'url'], ['lmK', 'key'], ['lmM', 'model']]) $(id).oninput = () => { c[k] = $(id).value.trim(); saveLM(); resume(c); halt0(); E(); S(); unmull(mull?.m === c); };
+  $('lmD').onclick = () => { if (!sure) { drop(true); return; } const i = C.list.indexOf(c); C.list.splice(i, 1); for (const k in lm.at) if (lm.at[k] === c.id) delete lm.at[k]; resume(c); saveLM(); unmull(); go(C.list[Math.min(i, C.list.length - 1)]); if (G) render(); setBtns(); };
+  $('lmT').onclick = async () => { const t = T = new AbortController(), m = c; $('lmT').disabled = true; put1('正在试…', 'go'); let s = '', bad = false; try { s = await LLM.test(m, t.signal) || '通了，可以用。'; } catch (e) { s = e.message; bad = true; } if (T !== t || !$('lmO')) return; T = null; $('lmT').disabled = false; if (!bad) resume(m); put1(s, bad ? 'bad' : 'ok'); S(); };
+  const set = f => { f(); saveLM(); S(); setBtns(); unmull(); if (G) render(); };
+  for (const b of all('.lms button')) b.onclick = () => set(() => { const i = +b.dataset.i; if (lm.at[i] === c.id) delete lm.at[i]; else { lm.at[i] = c.id; resume(c); halt0(); } });
+  for (const b of all('.lmq button')) b.onclick = () => set(() => { lm.at = {}; if (b.dataset.a) resume(c), halt0(); if (b.dataset.a) for (let i = b.dataset.a === 'o' ? 1 : 0; i < n; i++) lm.at[i] = c.id; });
+  const seg = (id, get, put) => { const l = [...$(id).children], on = () => l.forEach(b => { const x = b.dataset.v === String(get()); b.className = x ? 'on' : ''; b.setAttribute('aria-pressed', x); }); on(); l.forEach(b => { b.onclick = () => { put(b.dataset.v); saveLM(); on(); }; }); }; seg('lmW', () => C.wait, v => { C.wait = +v; }); seg('lmP', () => lm.keep ? 1 : '', v => { lm.keep = !!v; });
+  go(c); modalClose = () => { T?.abort(); clearTimeout(sure); close(); takeOver(); }; $('sheet').querySelector('[data-x]').onclick = modalClose;
 }
 /* 关掉设置时，如果正轮到自己选、而自己的座位已经交给大模型，就把这次也交过去 */
 function takeOver() { if (!G || !req || !drives(me)) return; const r = req; if (r.tray) $('modal').hidden = true, modalClose = null; req = null; sel = null; pilot(G, me, r)?.then(r.resolve); render(); }
@@ -477,7 +524,7 @@ function start(heroId) {
   const d = deal, roles = d.roles; d.take(0, heroId); d.auto(); delete deals[d.key]; const heroes = d.heroes;
   ART.load(heroes.map(id => 'h-' + (id !== heroId && HEROES[id].skills.some(s => s.tag === '隐匿技') ? 'veil' : id)));
   const g = new CD.Game({roles, heroes, human: 0, hard: !!opt.hard, why: true, io: {}});
-  halt = ''; miss = sent = subs = 0; g.io = {pilot: (p, r) => pilot(g, p, r), drives, ask: (p, r) => g === G ? ask(p, r) : (r.none ?? null), ev: e => g === G ? onEv(e) : null};
+  halts.clear(); misses.clear(); sent = subs = 0; g.io = {pilot: (p, r) => pilot(g, p, r), drives, ask: (p, r) => g === G ? ask(p, r) : (r.none ?? null), ev: e => g === G ? onEv(e) : null};
   table(g, 0); g.run().catch(e => { console.error(e); if (g === G) modal(say('lose', '对局出错了', `<p>${String(e.message).replace(/[<&]/g, '')}</p>`, `<div class="row"><button class="ok" id="eh">回首页</button></div>`), '', null), $('eh').onclick = quit; });
 }
 /* 摆好桌子：seat 是自己的座位，永远画在下方，其他人按行动顺序排 */
@@ -485,7 +532,7 @@ function table(g, seat) {
   const n = g.ps.length; G = g; me = g.ps[seat]; auto = skipAll = false; req = null; guess = {}; tagged.clear(); window.__G = g; ART.load(g.ps.map(p => 'h-' + hd(p).id)); VO.reset(); VO.ready(g.ps.map(p => p === me && p.veil ? p.veil.id : p.h.id)); CD.GRAND.load(g.ps.map(p => p.h)); if (!g.round) VO.enter((me.veil || me.h).id);
   show('game'); SND.begin(n, g.ps.filter(p => p.alive).length); setBtns(); $('played').innerHTML = ''; $('lines').innerHTML = ''; judging = null; heldBy = new Map(); $('hand').innerHTML = ''; now = castBy = lastSk = reel = null; acts = []; reels = []; heard = 0; beat = CD.beat(); arrows = new Map(); cardEl = new Map(); from = null;
   $('seats').innerHTML = ''; $('me').innerHTML = ''; seats = g.ps.map((p, i) => { const at = (i - seat + n) % n, el = document.createElement('div'); el.className = 'seat'; el.dataset.p = i; el.tabIndex = 0; el.setAttribute('role', 'button');
-    el.innerHTML = `<div class="fl"><div class="por"></div><div class="bk"></div><div class="wx"><i class="fog"></i><i class="famine"></i><i class="storm"></i></div></div>${ROPE}<div class="jz"></div><button class="role" data-r="${i}" aria-label="身份标记"></button><div class="tags"></div><div class="eqs"></div><div class="nm"><div class="n1"><b></b><span class="hc"></span></div><div class="n2"><span class="pips"></span><span class="far"></span></div></div>`;
+    el.innerHTML = `<div class="fl"><div class="por"></div><div class="bk"></div><div class="wx"><i class="fog"></i><i class="famine"></i><i class="storm"></i></div></div>${ROPE}<div class="jz"></div><button class="role" data-r="${i}" aria-label="身份标记"></button><div class="tags"></div><div class="ai"></div><i class="halo"></i><div class="eqs"></div><div class="nm"><div class="n1"><b></b><span class="hc"></span></div><div class="n2"><span class="pips"></span><span class="far"></span></div></div>`;
     if (at) { const [x, y] = POS[n - 1][at - 1]; el.style.left = x + '%'; el.style.top = y + '%'; el.style.gridArea = CELL[n - 1][at - 1]; if (x > 70) el.classList.add('r'); $('seats').append(el); } else $('me').append(el);
     el.onclick = () => clickSeat(p); el.onkeydown = e => { if (e.target === el && (e.key === ' ')) { e.preventDefault(); clickSeat(p); } };
     el.querySelector('.role').onclick = e => { e.stopPropagation(); if (p.shown || p === me) { modal(say(p.role, ROLES[p.role].n, `<p>${ROLES[p.role].goal}。</p>${goal(p.role)}`)); return; } const o = ['', 'snuff', 'guard', 'loner']; guess[i] = o[(o.indexOf(guess[i] || '') + 1) % 4]; render(); };
@@ -687,7 +734,7 @@ function squeeze(root) {
 /* 画出现在这一幕。头一回画时，牌从出牌的人那里飞过来 */
 let drawn = 0, fitKey = '';
 function paint() {
-  const el = $('played'); if (!now) { el.innerHTML = ''; return; } const fresh = !now.shown && !calm, last = calm ? 1e9 : drawn, mine = r => { const x = from; from = null; return x || r; }; const spread = now.on && now.lanes.has(now.on) && wide(now, now.on) ? now.on : null, opens = spread && spread !== now.spread && !calm; now.spread = spread; now.shown = true; drawn = add.n; el.innerHTML = stageHTML(now, false, last, fresh || (opens ? 2 : false)); size();
+  const el = $('played'); if (mu?.off) $('muse')?.classList.remove('on'); else if (mu) requestAnimationFrame(museAt); if (!now) { el.innerHTML = ''; return; } const fresh = !now.shown && !calm, last = calm ? 1e9 : drawn, mine = r => { const x = from; from = null; return x || r; }; const spread = now.on && now.lanes.has(now.on) && wide(now, now.on) ? now.on : null, opens = spread && spread !== now.spread && !calm; now.spread = spread; now.shown = true; drawn = add.n; el.innerHTML = stageHTML(now, false, last, fresh || (opens ? 2 : false)); size();
   if (fresh && !now.pool) { const c = el.querySelector('.zsc>.card'); if (c) enter(c, now.src === me ? mine(seatBox(me)) : seatBox(now.src)); }
   for (const l of now.lanes.values()) for (const n of l.n) if (n.id > last && n.c) { const x = el.querySelector(`[data-n="${n.id}"]`); if (x) { x.classList.remove('znw'); enter(x, n.deck ? box($('clock')) : n.p === me ? mine(seatBox(me)) : seatBox(n.p)); } }
 }
@@ -930,7 +977,7 @@ function render() {
     const rl = el.querySelector('.role'); rl.className = 'role ' + (role || '') + (role && !p.shown && p !== me ? ' guess' : ''); put(rl, role ? ROLES[role].c : '<i>?</i>');
     const hc = el.querySelector('.hc'), n = String(p.hand.length); if (hc.textContent !== n) { hc.textContent = n; if (!calm) hc.animate([{transform: 'scale(1.5)'}, {transform: 'none'}], 260); }
     pips(el.querySelector('.pips'), p); put(el.querySelector('.far'), play && p !== me && p.alive ? `距${G.dist(me, p)}` : '');
-    put(el.querySelector('.tags'), tags(p)); judges(el, p); put(el.querySelector('.eqs'), G.eqs(p).map(c => `<span data-k="${c.k}">${ART.icon(c.k)}</span>`).join('')); });
+    { const ai = p.alive && !G.over && drives(p), th = ai && mull && mull.p === p && mull.open; C('llm', ai); C('think', th); put(el.querySelector('.ai'), !ai ? '' : th ? '思考中<i></i><i></i><i></i>' : `<u>大模型</u><em>AI</em>托管<u>中</u>`); } put(el.querySelector('.tags'), tags(p)); judges(el, p); put(el.querySelector('.eqs'), G.eqs(p).map(c => `<span data-k="${c.k}">${ART.icon(c.k)}</span>`).join('')); });
   $('mine').className = req ? 'need' : '';
   // 技能与装备
   const as = me.alive ? G.actives(me) : [];
@@ -943,7 +990,7 @@ function render() {
   // 提示与按钮
   const bt = $('btns'); bt.innerHTML = ''; bt.className = req && req.t === 'option' && req.opts.length + (req.opt && req.opts.length < 6 ? 1 : 0) === 6 ? 'six' : ''; const add = (t, f, c = '', d = false) => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.disabled = d; b.onclick = f; bt.append(b); };
   if (!me.alive && !G.over) { $('ask').innerHTML = `你出局了，身份是${mark(me.role)}${ROLES[me.role].n}。`; if (!skipAll && !net) add('快进到结局', () => { skipAll = true; G.hard = false; unmull(); render(); }, 'ok'); }
-  else if (!req && mull && !G.over) $('ask').textContent = mull.play ? `${mull.p === me ? '大模型在替你想怎么出牌' : `${mull.p.n}由大模型操纵，正在想怎么出牌`}` : mull.p === me ? '大模型在替你做决定' : '等大模型回应'; // 不说在等谁回应，免得漏出谁手里有什么牌
+  else if (!req && mull && mull.p === me && !G.over) $('ask').textContent = mull.play ? '大模型在替你出牌' : '大模型在替你做决定'; // 在想什么写在台面上，见 muse
   else if (!req) $('ask').textContent = G.over ? '' : net && net.pend && G.ph !== 'play' ? '等待回应' : G.cur ? (G.cur === me ? G.cur.t.extra ? '你的额外出牌阶段' : '你的回合' : at < 0 ? `等待${G.cur.n}行动` : G.ph === 'start' || G.ph === 'finish' ? `${G.cur.n}的${PH[at][2]}阶段` : `等待${G.cur.n}${PH[at][1]}`) : '';
   else { $('ask').innerHTML = `${pict(s.title)}${s.sub ? `<small>${s.sub}</small>` : ''}`; if (!req.tray) {
     if (play) { if (sel.skill || sel.cards.length) { add('取消', cancel); add('确定', confirm, 'ok', !s.ok); } else add(endArm ? '再点一次结束' : me.t.extra ? '结束阶段' : '结束回合', () => { if (s.cards.length && !endArm) { sel = {cards: [], targets: [], skill: null}; arm(); return; } endArm = false; SND.play('end'); answer({end: true}); }, endArm ? 'arm' : s.cards.length || sel.peek ? '' : 'ok'); }
