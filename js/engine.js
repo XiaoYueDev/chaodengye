@@ -178,9 +178,12 @@ class Game {
   /* ---------- 询问：真人走界面，电脑直接用 req.ai ---------- */
   async ask(p, req) {
     if (this.over || !p.alive) return req.none ?? null; if (this.notes && req.ai) req = CD.noted(this, p, req);
+    const by = this.io.pilot && this.io.pilot(p, req); if (by) return by; /* 这个座位交给大模型了（js/llm.js） */
     if (p.human && this.io.ask) return this.io.ask(p, req);
     return req.ai ? req.ai() : (req.none ?? null);
   }
+  /* 会不会逐项来问：真人和大模型操纵的座位会，电脑不会 */
+  asked(p) { return p.human || !!this.io.drives?.(p); }
   yes(p, title, ai, d) { return this.ask(p, {t: 'yes', title, d, ai: () => !!num(ai), none: false}); }
   respond(p, title, f, ai, tag, poll) { const list = p.hand.filter(f); return list.length ? this.ask(p, {t: 'cards', tag, poll, title, list, min: 1, max: 1, opt: true, ai: () => { const c = ai(list); return c ? [c] : []; }, none: []}).then(r => r && r[0] || null) : Promise.resolve(null); }
   async chooseCards(p, o) { // o:{title,list,min,max,opt,ai,kin}。kin 和 list 一一对应，同值的牌只能选一张，例如 list.map(c => c.s) 就是花色各不相同
