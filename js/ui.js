@@ -461,13 +461,16 @@ function muse() {
   if (!el) { el = document.createElement('div'); el.id = 'muse'; el.setAttribute('role', 'status'); $('arena').append(el); }
   const say = () => { const s = (Date.now() - my.t0) / 1000, l = MUSE[s > 14 && my.n % 2 && my.who ? 'long' : my.kind].filter(x => x !== my.said); my.n++; my.said = l[Math.random() * l.length | 0]; const b = el.querySelector('b'); b.innerHTML = `${my.who && my.who !== me ? `<u>${hd(my.who).n}</u>` : ''}<span>${my.said}</span><i></i><i></i><i></i>`; if (!calm) b.animate([{opacity: 0, transform: 'translateY(7px)'}, {opacity: 1, transform: 'none'}], 260); museAt(); };
   const secs = () => { const s = (Date.now() - my.t0) / 1000 | 0; el.querySelector('small').textContent = ['AI 正在思考', my.who ? LLM.title(mull?.m || w.m) : '', s > 4 ? s + ' 秒' : ''].filter(Boolean).join(' · '); };
-  const show = () => { if (mu !== my || !mull) return; if (!el.classList.contains('on')) { el.innerHTML = `${my.who ? `<span class="mp">${face(my.who)}</span>` : `<span class="mp">${ic('eye')}</span>`}<div><b></b><small></small></div><span class="mz"><i></i><i></i><i></i></span>`; say(); el.classList.add('on'); } secs(); museAt(); };
+  const show = () => { if (mu !== my || !mull) return; if (!el.classList.contains('on')) { el.innerHTML = `${my.who ? `<span class="mp">${face(my.who)}</span>` : `<span class="mp">${ic('eye')}</span>`}<b></b><small></small><span class="mz"><i></i><i></i><i></i></span>`; say(); el.classList.add('on'); } secs(); museAt(); };
   let k = 0; if (el.classList.contains('on')) show(); else setTimeout(show, 350);
   my.tick = setInterval(() => { if (!mull || mull.g !== G || G.over) { muse(); return; } if (!el.classList.contains('on')) return; if (++k % 3 === 0) say(); secs(); museAt(); }, 1000);
 }
-/* 台面有牌时放在它上方，没有时放正中；手机上地方小，就盖住那一行标题 */
+/* 只放在结算链上方：先找标题上面的空处，不够就盖住标题那一行，但不盖牌和结果。台面空着时放正中 */
 function museAt() {
-  const el = $('muse'); if (!mu || !el) return; const A = box($('arena')), S = box($('stage')), f = $('played').firstElementChild, P = f && box(f), h = el.offsetHeight, top = P && P.height ? Math.max(S.top + 2, P.top - h - 12) : (S.top + S.bottom - h) / 2; el.style.top = Math.round(top - A.top) + 'px'; $('arena').classList.toggle('mused', !!P && P.height > 0 && top + h > P.top);
+  const el = $('muse'); if (!mu || !el) return; const A = box($('arena')), S = box($('stage')), f = $('played').firstElementChild, h = el.offsetHeight, w = el.offsetWidth, mid = (A.left + A.right) / 2, cross = b => b.width && b.left < mid + w / 2 && b.right > mid - w / 2, hl = f && f.querySelector('.hl,.zup'), body = f && f.querySelector('.zbd,.rw');
+  const cap = Math.max(A.top, ...[...document.querySelectorAll('#seats .seat'), ...$('cursor').children].map(box).filter(b => cross(b) && b.top < S.top).map(b => b.bottom)) + 4;
+  const t = hl && box(hl), top = !t ? (S.top + S.bottom - h) / 2 : t.top - h - 5 >= cap ? t.top - h - 5 : Math.min(cap, body ? box(body).top - h - 3 : cap);
+  el.style.top = Math.round(top - A.top) + 'px'; $('arena').classList.toggle('mused', !!t && top + h > t.top);
 }
 const NTH = ['你', '下家', '第二家', '第三家', '第四家', '第五家', '第六家', '第七家'];
 function llmPanel() {
