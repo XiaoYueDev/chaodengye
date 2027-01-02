@@ -39,7 +39,7 @@ function reply(G, p, r, tr, before, a) {
   return [pick, tr.hint || (low ? '挑留着价值最低的' : ''), w];
 }
 /* 把一次询问包起来：电脑（或托管的真人）用 ai 作答时，记下依据 */
-CD.noted = (G, p, r) => ({...r, ai: () => {
+CD.noted = (G, p, r) => ({...r, raw: r.ai, ai: () => {
   const tr = {list: [], hint: '', think: null}, before = {see: see(G, p), hand: p.hand.map(c => G.cn(c))};
   if (r.t === 'play') { before.can = p.hand.filter(c => G.usable(p, c)).map(c => [c, G.cn(c)]); before.name = a => name(G, p, a); }
   else if (r.t === 'cards') before.vals = r.list.map(c => [c, G.cn(c), G.val(p, c)]); else if (r.t === 'targets') before.vals = r.list.map(t => [t, t.n, G.att(p, t)]);

@@ -58,23 +58,28 @@ function dial(m) {
   if (e.plain && !e.local && root.location?.protocol === 'https:') throw new Fail('mixed', '这个网页是 https 的，浏览器不让它请求 http 地址。请换成 https 地址。', true);
   const key = m.key.trim(), head = {'content-type': 'application/json'}; if (/[^\x21-\x7e]/.test(key)) throw new Fail('key', 'key 里有空格或中文，重新复制一遍。', true);
   if (e.claude) { head['anthropic-version'] = '2023-06-01'; head['anthropic-dangerous-direct-browser-access'] = 'true'; if (key) head['x-api-key'] = key; } else if (key) head.authorization = 'Bearer ' + key;
-  return {e, head};
+  return {e, head, id: sign(m)};
 }
+/* 通过的接口：之后偶尔连不上，是断线或对方出错（出错页常常不带跨域许可，浏览器一律说成跨域），不能当成不让网页用 */
+const alive = new Set(), BROKE = /quota|balance|insufficient|credit|per.?day|daily|余额|欠费|额度/i;
 /* 发出去，等回答。忙就等一会儿再试；make 写请求正文；other 收到拒绝时看能不能换个写法，能就返回真；done 读回答 */
-async function post({e, head}, make, other, done, sig) {
-  const ctl = new AbortController(), stop = () => ctl.abort(); let late = false; const t = setTimeout(() => { late = true; stop(); }, cfg.wait * 1000); if (sig?.aborted) stop(); sig?.addEventListener('abort', stop, {once: true});
+async function post({e, head, id}, make, other, done, sig) {
+  const ctl = new AbortController(), stop = () => ctl.abort(); let late = false; const t = setTimeout(() => { late = true; stop(); }, cfg.wait * 1000), end = Date.now() + cfg.wait * 1000; let drop = 0; if (sig?.aborted) stop(); sig?.addEventListener('abort', stop, {once: true});
   const cut = () => late ? new Fail('slow', `等了 ${cfg.wait} 秒还没有回答。`) : new Fail('stop', '已取消');
   try {
     for (let go = 0; ; go++) {
       let res, txt; try { res = await root.fetch(e.url, {method: 'POST', headers: head, body: JSON.stringify(make()), credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: ctl.signal}); txt = await res.text(); }
-      catch (x) { if (ctl.signal.aborted) throw cut(); throw await why(e, ctl.signal) || cut(); }
+      catch (x) {
+        if (ctl.signal.aborted) throw cut(); if (alive.has(id) && !drop++) { try { await sleep(800, ctl.signal); } catch (x) { throw cut(); } go--; continue; }
+        const w = await why(e, ctl.signal) || cut(); throw alive.has(id) && w.k === 'cors' ? new Fail('net', '刚才还通，这次没连上，多半是对方临时出错。') : w; }
       let j = null; try { j = JSON.parse(txt); } catch (x) { /* 不是 JSON */ }
       if (!res.ok) {
-        if ((res.status === 429 || res.status >= 500) && go < 2) { const w = Number(res.headers.get('retry-after')); try { await sleep(Math.min(10, w > 0 ? w : 1.5 * (go + 1)) * 1000, ctl.signal); } catch (x) { throw cut(); } continue; }
+        const ask = Number(res.headers.get('retry-after')), nap = (ask > 0 ? ask : [2, 5, 10, 20][go]) * 1000; /* 限速多半按分钟算，等久一点比让电脑代打好；等不到了就不等 */
+        if ((res.status === 429 && !BROKE.test(txt) || res.status >= 500 && go < 2) && go < 4 && Date.now() + nap < end) { try { await sleep(nap, ctl.signal); } catch (x) { throw cut(); } continue; }
         if (!ctl.signal.aborted && other(res.status, String(j?.error?.message || txt || ''))) { go = -1; continue; }
         const d = j?.detail, t = clean(j?.error?.message || (typeof j?.error === 'string' ? j.error : '') || j?.message || d?.message || d?.[0]?.msg || (typeof d === 'string' ? d : '')).slice(0, 120); throw new Fail('http', `${REASON[res.status] || (res.status >= 500 ? '对方的服务出错了' : '接口拒绝了请求')}（${res.status}）。${t ? '对方说：' + t : ''}`, [401, 402, 403, 404].includes(res.status));
       }
-      return done(j);
+      const out = done(j); alive.add(id); return out;
     }
   } finally { clearTimeout(t); sig?.removeEventListener('abort', stop); }
 }
@@ -134,6 +139,12 @@ ${Object.values(ROLES).map(r => `${r.n}：${r.goal}`).join('\n')}
 牌：
 ${Object.entries(by).map(([k, l]) => `${T[k]}\n${l.join('\n')}`).join('\n')}
 
+怎么打：
+先看清自己帮谁。掌灯人是谁，局面里写着“掌灯人”的那个才是。护灯使和掌灯人是一边，别打掌灯人，也别打像护灯使的人；掌灯人更不要打自己的护灯使。熄灯客彼此是一边，合力打掌灯人。独行者要最后只剩自己，掌灯人得留到最后再打。
+“关系”是按大家公开做过的事替你推的，站在你这边看，没亮身份的可能猜错。没有新线索时就按它来：对敌人用有害的牌，不对同伴用；看不出的，有敌人可打就先别动。
+【闪身】什么花色都能挡任何一种【突袭】。体力不多时，能闪就闪，别硬挨。
+出牌一般先摸牌、装备，再弃掉或拿走敌人的牌，再【姜酒】、【突袭】。回合结束多出来的手牌要弃掉，用得上的别攒着；【闪身】、【暖汤】、【拨雾】值得留。
+
 每次我给你一个 JSON：现在看得到的局面，和一个要你决定的“问题”。牌用 c 加数字表示，角色用座位号表示，没写出来的项就是没有。
 你只回答一个 JSON 对象，不写别的，也不要先分析。"reason" 用不超过 20 个字的中文说明理由。格式看“问题”里的“类型”：
 出牌：{"reason":"…","do":[{"card":"c12","targets":[3]},{"skill":"技能代号","cards":["c12"],"targets":[3]}]}。do 按先后写完这个出牌阶段要做的事，最多 6 步，不用选目标就写 []；做完就结束出牌，什么都不做写 []。中途摸到新牌或局面有变，会再问你。
@@ -166,7 +177,7 @@ const brief = G => `${RULES}\n\n${skills(G)}`;
 function state(G, p) {
   const m = mem(G, p), set = CD.SETUPS[G.ps.length] || [], log = G.logs.filter(l => l.cls !== 'why').slice(-LOGS).map(l => l.s);
   return lean({轮次: G.round, 现在: G.cur ? `${seat(G.cur)}的${PHASE[G.ph] || ''}阶段` : '开局', 牌堆剩: G.deck.length, 这局的身份: Object.fromEntries([...new Set(set)].map(k => [ROLES[k].n, set.filter(x => x === k).length])),
-    你: {...about(G, p, p), 手牌: p.hand.map(card)}, 其他人: G.ps.filter(q => q !== p).map(q => about(G, p, q)), 只有你知道: m.seen, 你前几次的理由: m.said, 最近发生的事: log});
+    你: {...about(G, p, p), 手牌: p.hand.map(card)}, 其他人: G.ps.filter(q => q !== p).map(q => { const {座位, 名字, 身份, ...x} = about(G, p, q); return {座位, 名字, 身份, ...(q.alive ? {关系: side(G, p, q)} : {}), ...x}; }), 只有你知道: m.seen, 你前几次的理由: m.said, 最近发生的事: log});
 }
 const LOGS = 24, table = (G, p) => brief(G) + '\n' + JSON.stringify(state(G, p));
 
@@ -184,8 +195,8 @@ function moves(G, p) {
   return {use, sk};
 }
 /* 返回 {q 问题, must 不用问就知道的答案} */
-function question(G, p, r) {
-  const T = flat(r.title || ''), Q = o => ({q: lean(o)});
+function question(G, p, r, dry) {
+  const T = flat(r.title || ''), idle = spare(G, p, r), Q = o => ({q: lean(o.问 && !dry ? {...o, 参考: stake(G, p, r)} : o)}); if (idle) return idle;
   if (r.t === 'play') { const {use, sk} = moves(G, p); return !use.length && !sk.length ? {must: {end: true}} : Q({类型: '出牌', 能用的牌: use, 能用的技能: sk}); }
   if (r.t === 'yes') return Q({类型: '是否', 问: T, 说明: r.d ? flat(r.d) : ''});
   if (r.t === 'option') { if (r.opts.length === 1 && !r.opt) { mem(G, p).seen.push(T); return {must: r.opts[0][0]}; } return Q({类型: '选项', 问: T, 选项: Object.fromEntries(r.opts.map(([, t], i) => [i + 1, flat(t)])), 可以不选: !!r.opt}); }
@@ -208,12 +219,12 @@ function read(G, p, r, o) {
   if (r.t === 'cards') { const l = cards(o.cards ?? o.card, r.list); if (!l) return no('有的牌不在可选范围里'); if (r.kin && new Set(l.map(c => r.kin[r.list.indexOf(c)])).size !== l.length) return no('同一组里选了不止一张'); return (l.length ? l.length >= (r.min ?? 1) && l.length <= (r.max ?? 1) : r.opt || !r.min) ? {a: l} : no('张数不对'); }
   if (Array.isArray(o.do)) { if (!o.do.length) return {a: {end: true}}; o = o.do[0]; if (!o || typeof o !== 'object') return no('do 里每一步都要是对象'); } if (o.end === true) return {a: {end: true}}; const ts = ppl(o.targets, G.alive()); if (!ts) return no('有的座位号不对，或已经出局');
   if (o.skill) {
-    const s = G.actives(p).find(s => s.id === o.skill || s.n === String(o.skill).replace(/[「」]/g, '')); if (!s || !G.skillOk(p, s)) return no('这个技能现在不能用'); const {cards: c, targets: t, valid} = s.act, cs = cards(o.cards, p.hand); if (!cs) return no('有的牌不在你手里');
+    const s = G.actives(p).find(s => s.id === o.skill || s.n === String(o.skill).replace(/[「」]/g, '')); if (!s || !G.skillOk(p, s)) return no('这个技能现在不能用'); const {cards: c, targets: t, valid} = s.act; if (!c && !t) return {a: {skill: s.id, cards: [], targets: []}}; /* 点了才选牌的技能，多写的不算错 */ const cs = cards(c ? o.cards : [], p.hand); if (!cs) return no('有的牌不在你手里');
     const inside = (n, q) => n >= num(q?.min ?? 0, G, p, cs) && n <= num(q?.max ?? 0, G, p, cs); if (!inside(cs.length, c) || !cs.every(x => c.f(G, p, x))) return no('选的牌不符合这个技能的要求'); if (!inside(ts.length, t) || !ts.every(x => t.f(G, p, x, cs))) return no('选的目标不符合这个技能的要求');
     if (s.act.hit && G.sole(ts)) return no('翻面的角色不能是唯一目标'); if (valid && !valid(G, p, cs, ts)) return no(s.act.bad || '这样选不符合技能说明'); return {a: {skill: s.id, cards: cs, targets: ts}};
   }
   const c = cards(o.card, p.hand)?.[0]; if (!c) return no('这张牌不在你手里'); if (!G.usable(p, c)) return no('这张牌现在不能用：' + G.why(p, c)); const sp = G.spec(p, c); if (sp.auto) return {a: {card: c, targets: []}};
-  if (!ts.every(t => sp.list.includes(t)) || ts.length < sp.min || ts.length > sp.max) return no('目标或人数不对'); return G.sole(ts) ? no('翻面的角色不能是唯一目标') : {a: {card: c, targets: ts}};
+  if (!ts.every(t => sp.list.includes(t)) || ts.length < sp.min || ts.length > sp.max) return no(`目标或人数不对，${nm(c)}要选 ${many(sp.min, sp.max)} 人，只能选 ${nos(sp.list).join('、')} 号`); return G.sole(ts) ? no('翻面的角色不能是唯一目标') : {a: {card: c, targets: ts}};
 }
 /* 把答案说成一句话，写进“电脑思路” */
 function spell(G, p, r, a) {
@@ -247,10 +258,18 @@ function facts(G, p, text) {
     题目里的牌: Object.fromEntries(Object.values(KINDS).filter(K => had(`【${K.n}】`)).map(K => [K.n, K.d])), 题目里的技能: Object.fromEntries(all.filter(s => had(`「${s.n}」`) && !p.sk.includes(s)).map(s => [s.n, flat(s.d)])), 题目里的人: G.ps.filter(q => q !== p && q.alive && had(q.n)).map(q => whom(G, p, q)), 只有你知道: M.seen, 最近发生的事: G.logs.filter(l => l.cls !== 'why').slice(-8).map(l => l.s)});
 }
 /* 问【拨雾】时，把“这张牌对谁、对你这边是好是坏”推好写明 */
+function clash(G, p, r) {
+  const T = flat(r.title || ''), on = /即将对(.+?)生效/.exec(T), off = /即将抵消对(?<t>.+?)的【(?<c>.+?)】/.exec(T) || /【(?<c>[^】]+)】即将被【拨雾】抵消（对(?<t>.+?)）/.exec(T), n = on ? on[1] : off?.groups.t, t = n === '你' ? p : G.ps.find(q => q.alive && q.n === n), c = on ? /【([^】]+)】即将对/.exec(T)?.[1] : off?.groups.c, k = Object.keys(KINDS).find(k => KINDS[k].n === c); if (!t || !k) return null;
+  const good = KIND.good.has(k), a = t === p ? -5 : G.att(p, t), ours = a <= -.8, foe = a >= .8; return {on: !!on, k, t, good, ours, foe, known: good || KIND.bad.has(k), mine: !!on && (T.startsWith(p.n + '的【') || t === p && good)};
+}
 function stake(G, p, r) {
-  if (r.tag !== 'clear') return ''; const T = r.title || '', on = /即将对(.+?)生效/.exec(T), off = /即将抵消对(.+?)的【(.+?)】/.exec(T), n = (on || off)?.[1], t = n === '你' ? p : G.ps.find(q => q.alive && q.n === n), c = on ? /【([^】]+)】即将对/.exec(T)?.[1] : off?.[2], k = Object.keys(KINDS).find(k => KINDS[k].n === c); if (!t || !k) return '';
-  const good = KIND.good.has(k), a = t === p ? -5 : G.att(p, t), ours = a <= -.8, foe = a >= .8; if (!ours && !foe || !good && !KIND.bad.has(k)) return `${what(k)}的目标${t === p ? '是你' : `是${seat(t)}，${side(G, p, t)}`}。`;
-  return `${what(k)}对目标${good ? '有利' : '不利'}，目标${t === p ? '就是你' : `${seat(t)}${side(G, p, t)}`}。所以它生效对你${good === ours ? '有利，不该抵消' : '不利，抵消它对你有利'}。`.replace(/不该抵消|抵消它对你有利/, x => on ? x : good === ours ? '该用【拨雾】保住它' : '被抵消掉正好，不用反制');
+  const x = clash(G, p, r); if (!x) return ''; const {on, k, t, good, ours, foe} = x; if (!ours && !foe || !x.known) return `${what(k)}的目标${t === p ? '是你' : `是${seat(t)}，${side(G, p, t)}`}。`;
+  return `${what(k)}对目标${good ? '有利' : '不利'}，目标${t === p ? '就是你' : `${seat(t)}${side(G, p, t)}`}。所以它生效对你${good === ours ? '有利' : '不利'}，${on ? good === ours ? '不该抵消' : '抵消它对你有利' : good === ours ? '该用【拨雾】保住它' : '被抵消掉正好，不用反制'}。`;
+}
+/* 明摆着不用出【拨雾】的，不拿去问：结果本来就对自己这边有利，或是自己刚用的牌（落到同伴头上的照问）。省下的时间最多，也免得答错 */
+function spare(G, p, r) {
+  const ask = r.t === 'yes', x = ask && /当【拨雾】使用/.test(r.title || '') || r.t === 'cards' && r.tag === 'clear' && (r.opt || !r.min) ? clash(G, p, r) : null; if (!x) return null;
+  const sure = x.known && (x.ours || x.foe), fine = sure && (x.good === x.ours) === x.on; return fine || x.mine && !(sure && x.ours && !x.good) ? {must: ask ? false : []} : null;
 }
 /* 出牌时，这张牌现在用会怎样：波及谁、会不会只伤到自己人、会换掉什么装备 */
 function scope(G, p, k, sp) {
@@ -265,33 +284,41 @@ function* sets(l, a, b, n) {
   b = Math.min(b, l.length); n = Math.max(a, Math.min(b, n)); for (const k of [n, ...Array.from({length: Math.max(0, b - a + 1)}, (_, i) => a + i).filter(x => x !== n)]) if (k <= l.length) { let t = 0; for (const x of pickN(k, 0, [])) { yield x; if (++t > 200) break; } }
 }
 const sort = l => l.sort((x, y) => y[1] - x[1]);
+/* 这类模型把握偏低又不会算账（受着伤拿着【暖汤】也说不用），只凭过不过一半来定会什么都不做。所以请电脑也看一眼（aiPlay、r.ai，用的是同一份公开信息），折成加减分并进把握里：
+   模型拿得很准时仍听它的，拿不准时偏向电脑的看法 */
+const tilt = (v, w) => { const x = Math.min(.995, Math.max(.005, v)); return 1 / (1 + Math.exp(-Math.log(x / (1 - x)) - w)); };
+/* 电脑会怎么出牌：每件事的分数。没列出来的就是不建议做 */
+function hunch(G, p) { const was = G.trace, tr = G.trace = {list: [], hint: ''}; try { G.aiPlay(p); } catch (e) { /* 算不出就不参考 */ } finally { G.trace = was; } return tr.list; }
 /* 单选：正着、倒着各问一遍，取平均 */
-const pickOne = (ask, list, say) => list.length === 1 ? {qs: [], read: () => [[list[0], 1]]} : {qs: [list, list.slice().reverse()].map(l => ({ask, opts: l.map(x => ['a' + list.indexOf(x), say(x)])})), read: ([g, h]) => sort(list.map((x, i) => [x, (g['a' + i] + h['a' + i]) / 2]))};
+const pickOne = (ask, list, say, lift = () => 0) => list.length === 1 ? {qs: [], read: () => [[list[0], 1]]} : {qs: [list, list.slice().reverse()].map(l => ({ask, opts: l.map(x => ['a' + list.indexOf(x), say(x)])})), read: ([g, h]) => { const l = list.map((x, i) => [x, ((g['a' + i] + h['a' + i]) / 2 + .01) * Math.exp(lift(x))]), t = l.reduce((a, x) => a + x[1], 0); return sort(l.map(([x, v]) => [x, v / t])); }};
 /* 把“从 list 里选 a～b 个”写成题目。可以不选的先单独问一句“要不要”（gate），再问选哪个，免得几个差不多的选项把票分散了；要选好几个的，逐个问。返回排好名次的 l 和想选几个 n，yes 是“要不要”的把握 */
-function quiz(ask, list, say, a, b, gate = '这样做对你有利吗？', each = '该选它吗？') {
+function quiz(ask, list, say, a, b, gate = '这样做对你有利吗？', each = '该选它吗？', lift = () => 0, want = 0) {
   if (!list.length || b < 1) return {qs: [], read: () => ({l: [], n: 0})};
-  if (b === 1) { const P = pickOne(ask + '选哪个对你最有利？', list, say); if (a >= 1) return {qs: P.qs, read: g => ({l: P.read(g), n: 1})}; return {qs: [{ask: ask + (list.length === 1 ? `可以选：${say(list[0])}。` : '') + gate}, ...P.qs], read: ([y, ...g]) => ({l: P.read(g), n: y >= .5 ? 1 : 0, yes: y})}; }
-  return {qs: list.map(x => ({ask: `${ask}其中一个是：${say(x)}。${each}`})), read: g => { const l = sort(list.map((x, i) => [x, g[i]])); return {l, n: l.filter(x => x[1] >= .5).length}; }};
+  if (b === 1) { const P = pickOne(ask + '选哪个对你最有利？', list, say, lift); if (a >= 1) return {qs: P.qs, read: g => ({l: P.read(g), n: 1})}; return {qs: [{ask: ask + (list.length === 1 ? `可以选：${say(list[0])}。` : '') + gate}, ...P.qs], read: ([y, ...g]) => { y = tilt(y, want); return {l: P.read(g), n: y >= .5 ? 1 : 0, yes: y}; }}; }
+  return {qs: list.map(x => ({ask: `${ask}其中一个是：${say(x)}。${each}`})), read: g => { const l = sort(list.map((x, i) => [x, tilt(g[i], lift(x))])); return {l, n: l.filter(x => x[1] >= .5).length, each: true}; }};
 }
 /* 让决策模型做一次决定，写成和对话模型一样的回答，再用 read 核对。rec 收下每道题和把握，导出时用 */
 async function judge(m, G, p, r, sig, rec = {}) {
-  const {q, must} = question(G, p, r); if (q === undefined) return {a: must, calls: 0}; const M = mem(G, p), me = `你是${seat(p)}，${ROLES[p.role].n}。`, T = (q.问 || '').replace(/([^。？！])$/, '$1。') + (q.说明 ? `（${q.说明}）` : '') + (q.注意 && !r.order ? `（${q.注意}）` : ''), F = facts(G, p, r.t === 'play' ? '' : T + stake(G, p, r)); let calls = 0; rec.局面 = F; rec.问答 = [];
+  const {q, must} = question(G, p, r, true); if (q === undefined) return {a: must, calls: 0}; const M = mem(G, p), me = `你是${seat(p)}，${ROLES[p.role].n}。`, T = (q.问 || '').replace(/([^。？！])$/, '$1。') + (q.说明 ? `（${q.说明}）` : '') + (q.注意 && !r.order ? `（${q.注意}）` : ''), F = facts(G, p, r.t === 'play' ? '' : T + stake(G, p, r)); let calls = 0; rec.局面 = F; rec.问答 = [];
   const tidy = s => s.replace(/。{2,}/g, '。').replace(/。，/g, '，').replace(/。；/g, '；');
   const go = async (...Q) => { const qs = Q.flatMap(x => x.qs).map(q => ({...q, ask: tidy(q.ask)})); let g = []; if (qs.length) { calls++; g = (await weigh(m, F, qs, sig)).got; qs.forEach((q, i) => rec.问答.push(q.opts ? {问: q.ask, 把握: q.opts.map(([k, t]) => [t, +g[i][k].toFixed(3)])} : {问: q.ask, 该: +g[i].toFixed(3)})); } let at = 0; return Q.map(x => x.read(g.slice(at, at += x.qs.length))); };
   const A = `${me}${T}${stake(G, p, r)}`, who = t => whom(G, p, t), pct = v => Math.round(v * 100) + '%', num1 = (v, c) => num(v ?? 0, G, p, c), card1 = c => c === 'hand' ? '随机一张看不到的手牌' : nm(c) + '：' + KINDS[c.k].d;
   /* rows：每个选项和把握，给“电脑思路”看 */
   const done = (a, rows, v) => { const pick = spell(G, p, r, a); M.said = [...M.said, pick].slice(-4); return {a, why: v === undefined ? '' : '把握 ' + pct(v), rows: rows.map(x => [x[0], pct(x[1]), x[2] ? 1 : 0, x[3] || '']), pick, calls, by: title(m), judge: true}; };
   const first = (l, f) => { for (const x of l) { const o = read(G, p, r, f(x)); if (!o.no) return [o.a, x]; } return null; }, lost = () => new Fail('rule', '它选的都不合规则。');
-  if (r.t === 'yes') { const [y] = await go({qs: [{ask: A + '回答“是”对你有利吗？'}], read: ([y]) => y}); return done(y >= .5, [['是', y, y >= .5], ['否', 1 - y, y < .5]], Math.max(y, 1 - y)); }
+  /* 电脑会怎么答。G.trace 空着，不会写进“电脑思路” */
+  let tip; if (r.t !== 'play' && r.ai) try { tip = await (r.raw || r.ai)(); rec.电脑会选 = tryit(() => spell(G, p, r, tip), ''); } catch (e) { tip = undefined; } const has = tip !== undefined, W = .9, none = !tip || Array.isArray(tip) && !tip.length, lead = !has ? 0 : none ? -W : W;
+  if (r.t === 'yes') { const [y] = await go({qs: [{ask: A + '回答“是”对你有利吗？'}], read: ([y]) => tilt(y, lead)}); return done(y >= .5, [['是', y, y >= .5], ['否', 1 - y, y < .5]], Math.max(y, 1 - y)); }
   if (r.t === 'option') {
-    const L = r.opts.map(([, t], i) => [i + 1, flat(t)]), [{l, n, yes}] = await go(quiz(A, L, x => x[1], r.opt ? 0 : 1, 1, '从里面选一项，比都不选对你更有利吗？')), x = first([...(r.opt && !n ? [[0]] : []), ...l.map(x => x[0])], x => ({option: x[0]})); if (!x) throw lost();
+    const L = r.opts.map(([, t], i) => [i + 1, flat(t)]), [{l, n, yes}] = await go(quiz(A, L, x => x[1], r.opt ? 0 : 1, 1, '从里面选一项，比都不选对你更有利吗？', undefined, x => has && r.opts[x[0] - 1][0] === tip ? W : 0, lead)), x = first([...(r.opt && !n ? [[0]] : []), ...l.map(x => x[0])], x => ({option: x[0]})); if (!x) throw lost();
     return done(x[0], [...l.map(([o, v]) => [o[1], v, o === x[1]]), ...(r.opt ? [['都不选', 1 - yes, !x[1][0]]] : [])], x[1][0] ? yes ?? l[0][1] : 1 - yes);
   }
   if (r.t !== 'play') {
     const give = r.t === 'give', pick = r.t === 'pick', ppl = r.t === 'targets', n = r.n || 1, over = /^手牌超过上限/.test(r.title || ''), a = pick ? n : r.opt ? 0 : give ? n : r.min ?? 1, b = pick || give ? n : r.max ?? 1, list = ppl ? r.list : pick ? [...r.eq, ...(r.hand ? ['hand'] : [])] : r.list;
     const say = x => ppl ? who(x) : card1(x) + (r.by ? `（${r.by[r.list.indexOf(x)]}）` : ''), tell = x => ppl ? seat(x) : x === 'hand' ? '随机一张手牌' : nm(x), gate = r.tag === 'clear' ? '现在该打出【拨雾】吗？' : ppl ? '选一个人，比都不选对你更有利吗？' : '出这样一张牌，比不出对你更有利吗？';
-    /* 弃到上限：问每张值不值得留，丢最不值得留的 */
-    const Q = [over ? quiz(`${me}你要弃掉多余的手牌，`, list, say, 2, 99, gate, '这张牌很有用、应该留下吗？') : quiz(A + (give ? '先选给哪张牌。' : ''), list, say, give && n > 1 ? n : a, b, gate)]; if (give) Q.push(quiz(A + '再选给谁。', r.to, who, 1, 1));
+    const got0 = !has || none ? [] : give ? [...tip.cards, ...tip.targets] : [].concat(tip), up = x => got0.includes(x) ? W : 0;
+    /* 弃到上限：问每张值不值得留，丢最不值得留的。一张牌平时值多少由电脑估，免得丢掉【暖汤】留一把【突袭】 */
+    const Q = [over ? quiz(`${me}你要弃掉多余的手牌，`, list, say, 2, 99, gate, '这张牌很有用、应该留下吗？', c => (G.val(p, c) - 4) * .6) : quiz(A + (give ? '先选给哪张牌。' : ''), list, say, give && n > 1 ? n : a, b, gate, undefined, up, lead)]; if (give) Q.push(quiz(A + '再选给谁。', r.to, who, 1, 1, undefined, undefined, up));
     const [L, B] = await go(...Q); let l = L.l, want = L.n; if (over) { l = list.length === 1 ? l : sort(l.map(([c, v]) => [c, 1 - v])); want = r.min ?? 1; } const show = l; if (pick && r.hand > 1) l = l.flatMap(x => x[0] === 'hand' ? Array(Math.min(n, r.hand)).fill(x) : [x]);
     const wr = x => ppl ? {targets: x.map(t => t.i + 1)} : {cards: x.map(c => c === 'hand' ? c : 'c' + c.id)}, to = give ? B.l.map(x => x[0]) : [null], all = function* () { for (const x of sets(l, a, b, want)) if (!give) yield x; else if (!x.length) yield [[], null]; else for (const t of to) yield [x, t]; };
     const x = first(all(), x => give ? {...wr(x[0]), targets: x[1] ? [x[1].i + 1] : []} : wr(x)); if (!x) throw lost(); const got = give ? x[1][0] : x[1], gated = L.yes !== undefined;
@@ -299,21 +326,28 @@ async function judge(m, G, p, r, sig, rec = {}) {
   }
   /* 出牌：先逐件问值不值得现在做，再问先做哪件；都不值得就结束。要选牌、选人的，定下来再问。同名的牌只列一张，免得分散票数 */
   if (M.turn !== G.turnNo) { M.turn = G.turnNo; M.steps = 0; } if (++M.steps > 40) return {a: {end: true}, calls: 0};
-  const acts = [], seen = new Set();
-  for (const c of G.cheap(p, p.hand)) if (G.usable(p, c)) { const k = G.kind(p, c), sp = G.spec(p, c, k), same = `${k}${c.nat || ''}${k === c.k ? '' : c.k}${c.gift ? '赠' : ''}`; if (seen.has(same) || !sp.auto && !sp.list.length && sp.min) continue; seen.add(same);
-    const t = `用${nm(c)}${k !== c.k ? `当【${KINDS[k].n}】` : ''}`; acts.push({t, d: `${t}。${KINDS[k].n}的效果：${KINDS[k].d}${scope(G, p, k, sp)}`, c, sp, k}); }
-  for (const s of G.actives(p)) if (G.skillOk(p, s)) acts.push({t: `发动「${s.n}」`, d: `发动技能「${s.n}」。效果：${flat(s.d)}`, s});
-  const D = `${me}现在是你的出牌阶段。`, P = pickOne(D + '现在先做哪件事对你最有利？', acts, x => x.d), [{l, v}] = await go({qs: [...acts.map(x => ({ask: `${D}可以做的一件事：${x.d} 现在做这件事对你有利吗？`})), ...P.qs], read: g => ({v: new Map(acts.map((x, i) => [x, g[i]])), l: P.read(g.slice(acts.length))})});
-  const good = l.filter(([x]) => v.get(x) >= .5), top = Math.max(...v.values()), rows = x => [...sort(l.map(([o]) => [o.t, v.get(o), o === x, l.length > 1 ? '先做 ' + pct(l.find(y => y[0] === o)[1]) : ''])), ['结束出牌', 1 - top, !x]]; let tries = 0;
+  const acts = [], seen = new Set(), tips = hunch(G, p); rec.电脑会选 = sort(tips.slice().map(([s, a]) => [a, s])).slice(0, 4).map(([a, s]) => `${tryit(() => spell(G, p, r, a), '')}（${Math.round(s)}）`);
+  for (const c of G.cheap(p, p.hand)) if (G.usable(p, c)) { const k = G.kind(p, c), sp = G.spec(p, c, k), bad = KIND.bad.has(k), ok = sp.auto || !bad || !sp.list.length || sp.list.some(q => G.att(p, q) > -.8) || tips.some(([, a]) => a.card === c), same = `${k}${c.nat || ''}${k === c.k ? '' : c.k}${c.gift ? '赠' : ''}`; if (!ok || seen.has(same) || !sp.auto && !sp.list.length && sp.min) continue; seen.add(same);
+    const t = `用${nm(c)}${k !== c.k ? `当【${KINDS[k].n}】` : ''}`; acts.push({t, d: `${t}。${KINDS[k].n}的效果：${KINDS[k].d}${scope(G, p, k, sp)}`, c, sp, k, tip: tips.find(([, a]) => a.card && (a.card === c || G.kind(p, a.card) === k && a.card.nat === c.nat))}); }
+  for (const s of G.actives(p)) if (G.skillOk(p, s)) acts.push({t: `发动「${s.n}」`, d: `发动技能「${s.n}」。效果：${flat(s.d)}`, s, tip: tips.find(([, a]) => a.skill === s.id)});
+  if (!acts.length) return {a: {end: true}, calls: 0};
+  /* 电脑觉得该做的加分，划算的（摸牌、装备、救急，80 分以上）多加；不建议的减分，只能打看不出身份的人时，掌灯人一方再多减，免得误伤 */
+  const lean1 = x => x.tip ? x.tip[0] >= 80 ? 2.2 : 1.3 : x.c && KIND.bad.has(x.k) && !x.sp.auto && /keeper|guard/.test(p.role) && !x.sp.list.some(q => G.att(p, q) >= .8) ? -2.2 : -.9;
+  /* 选目标：有害的给敌人，有利的给同伴 */
+  const mark = x => q => (x.tip && x.tip[1].targets?.includes(q) ? 1.2 : 0) + (!x.c ? 0 : (KIND.bad.has(x.k) ? 1 : KIND.good.has(x.k) ? -1 : 0) * (G.att(p, q) >= .8 ? 1 : G.att(p, q) <= -.8 && !x.tip?.[1].targets?.includes(q) ? -3 : 0));
+  const D = `${me}现在是你的出牌阶段。`, P = pickOne(D + '现在先做哪件事对你最有利？', acts, x => x.d, x => x.tip ? x.tip[0] / 40 : 0), [{l, v}] = await go({qs: [...acts.map(x => ({ask: `${D}可以做的一件事：${x.d} 现在做这件事对你有利吗？`})), ...P.qs], read: g => ({v: new Map(acts.map((x, i) => [x, tilt(g[i], lean1(x))])), l: P.read(g.slice(acts.length))})});
+  const good = l.filter(([x]) => v.get(x) >= .5), top = () => Math.max(...v.values()), rows = x => [...sort(l.map(([o]) => [o.t, v.get(o), o === x, l.length > 1 ? '先做 ' + pct(l.find(y => y[0] === o)[1]) : ''])), ['结束出牌', 1 - top(), !x]]; let tries = 0;
   for (const [x] of good) {
     if (++tries > 3) break; let all;
-    if (x.c) { const o = ts => ({card: 'c' + x.c.id, targets: ts.map(t => t.i + 1)}); if (x.sp.auto) all = [o([])]; else { const aim = KIND.good.has(x.k) ? '这个效果对目标有利，给同伴或自己。' : KIND.bad.has(x.k) ? '这个效果对目标不利，要对敌人用。' : '', [t] = await go(quiz(`${D}你要${x.t}。效果：${KINDS[x.k].d}${aim}`, x.sp.list, who, x.sp.min, x.sp.max, '选一个目标，比不选目标对你更有利吗？', '该选其当目标吗？')); all = [...sets(t.l, x.sp.min, x.sp.max, t.n)].map(o); } }
+    if (x.c) { const o = ts => ({card: 'c' + x.c.id, targets: ts.map(t => t.i + 1)}); if (x.sp.auto) all = [o([])]; else { const aim = KIND.good.has(x.k) ? '这个效果对目标有利，给同伴或自己。' : KIND.bad.has(x.k) ? '这个效果对目标不利，要对敌人用。' : '', [t] = await go(quiz(`${D}你要${x.t}。效果：${KINDS[x.k].d}${aim}`, x.sp.list, who, x.sp.min, x.sp.max, '选一个目标，比不选目标对你更有利吗？', '该选其当目标吗？', mark(x), x.tip ? x.tip[1].targets?.length ? 1 : -1 : 0)); all = [...sets(t.l, x.sp.min, x.sp.max, t.n)].map(o); } }
     else { const {cards: c, targets: t} = x.s.act, S = `${D}你要${x.t}。技能说明：${flat(x.s.d)} `, hand = c ? p.hand.filter(y => tryit(() => c.f(G, p, y), false)) : [], ppl = t ? G.alive().filter(y => tryit(() => t.f(G, p, y, []), false)) : [], ppl2 = ppl.length || !t ? ppl : G.alive(), size = (o, d) => o ? [tryit(() => num1(o.min, []), d), typeof o.max === 'function' ? 99 : num1(o.max, [])] : [0, 0];
-      const [C, W] = await go(quiz(S + '先选用哪张牌。', hand, card1, ...size(c, 1), '用一张牌，比不用对你更有利吗？', '该用这张牌吗？'), quiz(S + '再选对谁用。', ppl2, who, ...size(t, 1), '选一个人，比不选对你更有利吗？', '该选其当目标吗？'));
+      const [C, W] = await go(quiz(S + '先选用哪张牌。', hand, card1, ...size(c, 1), '用一张牌，比不用对你更有利吗？', '该用这张牌吗？', y => x.tip?.[1].cards?.includes(y) ? 1.2 : -(G.val(p, y) - 4) * .2), quiz(S + '再选对谁用。', ppl2, who, ...size(t, 1), '选一个人，比不选对你更有利吗？', '该选其当目标吗？', mark(x)));
+      /* 问到选谁时，个个都不该选：这一步作罢，别硬挑一个（「万剑归一」打过自己的掌灯人） */
+      if (t && W.each && size(t, 1)[0] >= 1 && !(W.l[0]?.[1] >= .35)) { v.set(x, W.l[0]?.[1] ?? 0); continue; }
       all = (function* () { let n = 0; for (const a of c ? sets(C.l, tryit(() => num1(c.min, []), 0), typeof c.max === 'function' ? 99 : num1(c.max, []), C.n) : [[]]) { const f = z => tryit(() => num1(t[z], a), 1); for (const b of t ? sets(W.l, f('min'), f('max'), W.n) : [[]]) { yield {skill: x.s.id, cards: a.map(c => 'c' + c.id), targets: b.map(t => t.i + 1)}; if (++n > 3000) return; } } })(); }
     const got = first(all, o => o); if (got) return done(got[0], rows(x), v.get(x));
   }
-  return done({end: true}, rows(null), 1 - top);
+  return done({end: true}, rows(null), 1 - top());
 }
 /* ---------- 导出 ---------- */
 /* 每一局里大模型的每步决定：看到的局面、问了什么、怎么答的、有没有由电脑代打。只放在内存里，玩家点导出才写成文件；key 不进来 */
