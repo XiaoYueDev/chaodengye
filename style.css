@@ -684,3 +684,4 @@ html{cursor:var(--cd,auto)}input[type=range]{cursor:var(--cp,auto)}.seat.can{cur
 @media(max-width:1160px){.few .say>b{display:none}}
 @media(max-width:345px){.few:not(.chief) #lead>div:not(.no){padding-right:8px;gap:4px;font-size:12px}.few:not(.chief) #lead>div:not(.no) b{font-size:16px;margin-left:2px}.few:not(.chief) #lead>div:not(.no) :is(.mk,.fc){width:30px;height:30px}}
 @media(max-width:380px){.chief .nos i:first-child{margin-right:3px}}
+@media(max-width:820px){.few .brief header :is(b,em){white-space:nowrap}.few .brief header em{overflow:hidden;text-overflow:ellipsis}}
