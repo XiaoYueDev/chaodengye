@@ -427,7 +427,7 @@ if (LLM) {
 }
 /* mull：正在等大模型回答的那次；halts：停下来的模型 → 原因，停下后它的座位由电脑（自己的座位由自己）接着打；misses：各模型连着几次没接通；sent、subs：这一局问了几次、几次换电脑代打 */
 let mull = null, halts = new Map(), misses = new Map(), sent = 0, subs = 0, lmOn = 0;
-const saveLM = () => { const c = LLM.cfg; lm.wait = c.wait; lm.list = c.list.map(({id, url, model}) => ({id, url, model})); store.set('llm', lm); if (lm.keep) store.set('llm-keys', Object.fromEntries(c.list.filter(m => m.key).map(m => [m.id, m.key]))); else try { localStorage.removeItem('cdy-llm-keys'); } catch (e) { /* 无痕模式 */ } };
+const saveLM = () => { const c = LLM.cfg; lm.wait = c.wait; lm.list = c.list.map(({id, url, model, think, way}) => ({id, url, model, think, way})); store.set('llm', lm); if (lm.keep) store.set('llm-keys', Object.fromEntries(c.list.filter(m => m.key).map(m => [m.id, m.key]))); else try { localStorage.removeItem('cdy-llm-keys'); } catch (e) { /* 无痕模式 */ } };
 const esc = t => String(t).replace(/[<>&"]/g, x => `&#${x.charCodeAt(0)};`), modelAt = i => LLM ? LLM.cfg.list.find(m => m.id === lm.at[i]) : null, lmNo = m => LLM.cfg.list.indexOf(m) + 1;
 /* 现在管着这个座位的模型；没有、没填好、停下了、托管或快进中都返回空 */
 const driver = p => { const m = modelAt(p.i); return m && !halts.has(m.id) && !skipAll && LLM.ready(m) && !(p === me && auto) ? m : null; }, drives = p => !!driver(p);
@@ -435,7 +435,7 @@ function pilot(g, p, r) {
   const m = g === G && driver(p); if (!m) return null; if (r.poll && p === me && mute.has(r.poll)) return null;
   return (async () => {
     const ctl = new AbortController(), w = mull = {g, p, m, play: r.t === 'play', open: p === me || g.cur === p, ctl}, back = () => g === G && p.human ? ask(p, r) : r.ai ? r.ai() : r.none ?? null; render(); muse();
-    try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; LLM.note(g, p, r, x); return x.a; }
+    try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; if (x.calls) saveLM(); LLM.note(g, p, r, x); return x.a; }
     catch (e) {
       if (!(e instanceof LLM.Fail)) console.error(e); if (g !== G || e.k === 'stop') return back(); sent++; subs++; if (e.k !== 'rule') misses.set(m.id, (misses.get(m.id) || 0) + 1); // 答得不合规则只换电脑打这一步；接口不通就停下来说清楚
       if (e.stop || misses.get(m.id) >= 3) { halts.set(m.id, e.message || '出错了。'); stopped(m); return back(); } return r.ai ? r.ai() : r.none ?? null;
@@ -483,13 +483,15 @@ function llmPanel() {
     <div class="lmf"><label><span>接口地址</span><input id="lmU" type="url" inputmode="url" placeholder="https://…/v1" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p id="lmE"></p>
     <label><span>Key</span><input id="lmK" type="password" placeholder="本机的模型可以不填" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label><span>模型名</span><input id="lmM" type="text" placeholder="照服务商写的填" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="lmk"><span>思考</span><div class="seg" id="lmJ" role="group" aria-label="思考强度">${Object.entries(LLM.THINK).map(([k, t]) => `<button data-v="${k}">${t}</button>`).join('')}</div></div><p id="lmI"></p>
     <div class="lmt"><p id="lmO" role="status"></p><div><button id="lmD" class="del">${ic('drop')}<span></span></button><button id="lmT">${ic('bolt')}试一下接口</button></div></div></div></div>
     <h3>哪些座位交给大模型</h3><div class="lmb" id="lmB" role="group" aria-label="交给哪个模型"></div><p class="lmh" id="lmH"></p><div class="lmq" role="group" aria-label="一次选好">${[['o', 'ppl', '其他人'], ['a', 'chat', '所有人'], ['', 'hand', '都不交']].map(([a, i, t]) => `<button data-a="${a}">${ic(i)}${t}</button>`).join('')}</div><div class="lms n${n}">${Array.from({length: n}, (_, i) => `<button data-i="${i}" style="grid-area:${i ? CELL[n - 1][i - 1] : n > 5 ? '2/3' : '2/2/3/4'}">${inG ? fc(G.ps[i]) : ic(i ? 'ppl' : 'sun')}<b>${name(i)}</b><em></em></button>`).join('')}</div>
     <div class="tgr">${ic('round')}<b>最多等</b><div class="seg" id="lmW">${[30, 60, 120].map(x => `<button data-v="${x}">${x}秒</button>`).join('')}</div><p>每一步等这么久还没回答，或答得不合规则，就由电脑代打这一步。</p></div>
     <div class="tgr">${ic('key')}<b>记住 Key</b><div class="seg" id="lmP"><button data-v="1">开</button><button data-v="">关</button></div><p>只存在这台设备的浏览器里，每个 Key 只发给它自己的接口地址。关掉后，刷新网页就要重填。公用电脑请关掉。</p></div>
-    <ul class="lmn"><li>${ic('bolt')}用的是你自己的额度。八人局里，一个座位一局大约要问 40 次。</li><li>${ic('eye')}大模型只看得到它那个座位能看到的东西，不知道别人的手牌和身份。</li><li>${ic('book')}它每一步的理由，在对局记录里点“电脑思路”就能看到。</li></ul><p id="lmC" class="lmc"></p></div>`, 'llm');
+    <ul class="lmn"><li>${ic('bolt')}用的是你自己的额度。八人局里，一个座位一局大约要问 30 到 40 次。</li><li>${ic('eye')}大模型只看得到它那个座位能看到的东西，不知道别人的手牌和身份。</li><li>${ic('book')}它每一步的理由，在对局记录里点“电脑思路”就能看到。</li></ul><p id="lmC" class="lmc"></p></div>`, 'llm');
   const chip = m => `<button data-id="${m.id}" aria-pressed="${m === c}" class="${halts.has(m.id) ? 'bad' : ''}"><i class="mno m${lmNo(m)}">${lmNo(m)}</i><span>${m.model.trim() ? esc(LLM.title(m)) : '新模型'}</span></button>`;
   const E = () => { const e = LLM.endpoint(c.url); $('lmE').textContent = !c.url ? '支持 OpenAI 格式的对话接口，也支持 Anthropic 的。' : e ? '会请求 ' + e.url : '地址看不懂，应该像 https://…/v1 这样。'; $('lmE').className = c.url && !e ? 'bad' : ''; };
+  const J = () => { const t = LLM.level(c); for (const b of $('lmJ').children) { b.className = b.dataset.v === t ? 'on' : ''; b.setAttribute('aria-pressed', b.dataset.v === t); } $('lmI').textContent = t === 'off' ? '直接回答，最快。' : t === 'auto' ? '不带这项设置，由服务商决定，多半会思考。' : '想得越多越慢，一步可能要几十秒。'; };
   const S = () => {
     $('lmL').innerHTML = C.list.map(chip).join('') + (C.list.length < LMAX ? `<button class="add" id="lmA">＋ 添加模型</button>` : ''); $('lmB').innerHTML = C.list.map(chip).join(''); $('lmB').hidden = $('lmH').hidden = $('lmD').hidden = C.list.length < 2;
     for (const b of all('.lmb [data-id]')) b.onclick = () => go(C.list.find(m => m.id === +b.dataset.id)); if ($('lmA')) $('lmA').onclick = () => { const m = {id: Math.max(0, ...C.list.map(m => m.id)) + 1, url: '', key: '', model: ''}; C.list.push(m); saveLM(); go(m); $('lmU').focus(); };
@@ -501,10 +503,11 @@ function llmPanel() {
   let T = null, sure = 0; const put1 = (t, k = '') => { $('lmO').innerHTML = `${ic({ok: 'ok', bad: 'no', go: 'round'}[k] || 'eye')}<span></span>`; $('lmO').lastChild.textContent = t || '填好后试一下，看通不通。'; $('lmO').className = k; }, drop = on => { clearTimeout(sure); sure = on ? setTimeout(() => $('lmD') && drop(false), 4000) : 0; $('lmD').lastChild.textContent = on ? '再点一次删除' : '删除'; $('lmD').classList.toggle('arm', on); };
   const halt0 = () => { T?.abort(); T = null; $('lmT').disabled = false; put1(halts.get(c.id) || '', halts.has(c.id) ? 'bad' : ''); };
   /* 换到另一个模型：表单、按钮都跟着换 */
-  const go = m => { c = m; lmOn = m.id; $('lmU').value = c.url; $('lmK').value = c.key; $('lmM').value = c.model; drop(false); halt0(); E(); S(); };
+  const go = m => { c = m; lmOn = m.id; $('lmU').value = c.url; $('lmK').value = c.key; $('lmM').value = c.model; drop(false); halt0(); E(); J(); S(); };
+  for (const b of $('lmJ').children) b.onclick = () => { c.think = b.dataset.v; saveLM(); resume(c); halt0(); J(); S(); unmull(mull?.m === c); };
   for (const [id, k] of [['lmU', 'url'], ['lmK', 'key'], ['lmM', 'model']]) $(id).oninput = () => { c[k] = $(id).value.trim(); saveLM(); resume(c); halt0(); E(); S(); unmull(mull?.m === c); };
   $('lmD').onclick = () => { if (!sure) { drop(true); return; } const i = C.list.indexOf(c); C.list.splice(i, 1); for (const k in lm.at) if (lm.at[k] === c.id) delete lm.at[k]; resume(c); saveLM(); unmull(); go(C.list[Math.min(i, C.list.length - 1)]); if (G) render(); setBtns(); };
-  $('lmT').onclick = async () => { const t = T = new AbortController(), m = c; $('lmT').disabled = true; put1('正在试…', 'go'); let s = '', bad = false; try { s = await LLM.test(m, t.signal) || '通了，可以用。'; } catch (e) { s = e.message; bad = true; } if (T !== t || !$('lmO')) return; T = null; $('lmT').disabled = false; if (!bad) resume(m); put1(s, bad ? 'bad' : 'ok'); S(); };
+  $('lmT').onclick = async () => { const t = T = new AbortController(), m = c; $('lmT').disabled = true; put1('正在试…', 'go'); let s = '', bad = false; try { s = await LLM.test(m, t.signal) || '通了，可以用。'; } catch (e) { s = e.message; bad = true; } if (T !== t || !$('lmO')) return; T = null; $('lmT').disabled = false; if (!bad) { resume(m); saveLM(); } put1(s, bad ? 'bad' : 'ok'); S(); };
   const set = f => { f(); saveLM(); S(); setBtns(); unmull(); if (G) render(); };
   for (const b of all('.lms button')) b.onclick = () => set(() => { const i = +b.dataset.i; if (lm.at[i] === c.id) delete lm.at[i]; else { lm.at[i] = c.id; resume(c); halt0(); } });
   for (const b of all('.lmq button')) b.onclick = () => set(() => { lm.at = {}; if (b.dataset.a) resume(c), halt0(); if (b.dataset.a) for (let i = b.dataset.a === 'o' ? 1 : 0; i < n; i++) lm.at[i] = c.id; });
