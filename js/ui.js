@@ -947,7 +947,7 @@ function result() {
   const show = () => { modal(say(even ? 'leave' : w ? 'win' : 'lose', even ? '平局' : w ? '你赢了' : '你输了', `<p class="lead">${even ? '' : `<b>${SIDE[G.over.side]}获胜</b>，`}${G.over.why}。</p>${stats([['round', '打了', G.round + ' 轮'], ['sword', '你的伤害', me.dealt], ['out', '击倒', me.kills]])}`, '')
     + (even ? '' : `<h3 class="rh"><i>胜</i>${SIDE[G.over.side]}</h3><div class="wins${win.length < 2 ? ' one' : ''}">${win.map(p => `<div><span class="wp">${ART.portrait(hd(p).id)}${out(p)}</span>${nm(p)}${rn(p)}${kd(p)}</div>`).join('')}</div><h3 class="rh no"><i>负</i>其他人</h3>`)
     + `<div class="res">${rest.map(p => `<div>${fc(p)}<p>${nm(p)}${out(p)}</p>${rn(p)}${kd(p)}</div>`).join('')}</div><div class="row"><button id="r1">回首页</button><button id="r2">看记录</button><button class="ok" id="r3">再来一局</button></div>`, '', null);
-  $('r1').onclick = () => { if (net) { net.leave(); return; } G = null; close(); home(); }; $('r3').onclick = () => { G = null; close(); sky(0); if (net) net.again(); else draft(); }; if (net) $('r3').textContent = '回房间'; $('r2').onclick = () => logs(show); }; show();
+  $('r1').onclick = () => { if (net) { net.leave(); return; } G = null; close(); home(); }; $('r3').onclick = () => { G = null; close(); sky(0); if (net) net.again(); else draft(); }; if (net) { $('r3').textContent = '回房间'; $('r1').insertAdjacentHTML('beforebegin', CD.CHAT.button); CD.CHAT.count(); } $('r2').onclick = () => logs(show); }; show();
 }
 home();
 /* 给联机（online.js）用的入口 */

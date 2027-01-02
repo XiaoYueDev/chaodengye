@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 8q24 0 24 22T32 54 8 30 32 8z' fill='%23e2572f'/%3E%3Cpath d='M23 4h18v7H23zM23 51h18v7H23z' fill='%23e3b34d'/%3E%3Ccircle cx='32' cy='30' r='9' fill='%23ffe59a'/%3E%3C/svg%3E">
 <link rel="preload" as="image" href="art/bg.webp?v=34d97d" fetchpriority="high"><link rel="preload" as="font" type="font/woff2" href="font/deng.woff2?v=f3789aa5" crossorigin>
-<link rel="stylesheet" href="style.css?v=503d5894">
+<link rel="stylesheet" href="style.css?v=abc99c38">
 <link id="voices" rel="alternate" type="text/javascript" href="js/sounds.js?v=89561a09">
 <link id="spoken" rel="alternate" type="text/javascript" href="js/lines.js?v=965a7b66">
 <link id="song-harbor" rel="alternate" type="audio/mpeg" href="music/harbor.mp3?v=49c9c556">
@@ -42,7 +42,7 @@
 </main>
 
 <main id="pick" class="screen" hidden>
-  <header><button id="btnBack">返回</button><h2 id="pickT"></h2><span id="setup"></span></header>
+  <header><button id="btnBack">返回</button><h2 id="pickT"></h2><span id="setup"></span><button class="talkb" hidden></button></header>
   <div class="pickbody"><section><div id="lead"></div><div class="filt"><div id="facs"></div><input id="find" type="search" placeholder="搜名字或技能" aria-label="搜名字或技能" autocomplete="off"></div><div id="heroes"></div></section><aside id="heroInfo"></aside></div>
 </main>
 
@@ -58,16 +58,21 @@
 
 <main id="game" class="screen" hidden>
   <header class="bar"><button id="btnQuit">离开</button><button id="btnLog" aria-label="对局记录和事件回放" title="对局记录和事件回放"></button><div id="clock"></div><div id="phase" hidden><div id="who"></div><div id="steps"><span data-ph="start">开始</span><span data-ph="judge">判定</span><span data-ph="draw">摸牌</span><span data-ph="play">出牌</span><span data-ph="drop">弃牌</span><span data-ph="finish">结束</span></div></div>
-    <button id="btnSpeed"></button><button id="btnSound"></button><button id="btnTag" data-tg="1"></button><button id="btnPtr" aria-label="鼠标样式" title="鼠标样式"></button><button id="btnAuto">托管</button><button id="btnHelp">玩法</button><button id="btnMore">更多</button></header>
+    <button id="btnSpeed"></button><button id="btnSound"></button><button id="btnTag" data-tg="1"></button><button id="btnPtr" aria-label="鼠标样式" title="鼠标样式"></button><button id="btnAuto">托管</button><button id="btnHelp">玩法</button><button class="talkb" hidden></button><button id="btnMore">更多</button></header>
   <svg id="lines" aria-hidden="true"></svg><div id="cursor" hidden><b></b></div><div id="banner" aria-live="polite" hidden></div>
   <section id="arena"><div id="seats"></div><div id="stage"><div id="played" aria-live="polite"></div></div></section>
   <section id="mine"><div id="tick" hidden></div><div id="me"></div>
     <div id="ctl"><div id="prompt"><p id="ask"></p><div id="btns"></div></div><div id="skills"></div><div id="handw"><div id="hand"></div><button id="hl" hidden></button><button id="hr" hidden></button></div></div></section>
 </main>
 <div id="upright" role="alert"><svg width="112" height="112" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 16 22H8a1.5 1.5 0 0 1-1.5-1.5v-14A1.5 1.5 0 0 1 8 5zM10.5 19.5h3M2.5 9A9.5 9.5 0 0 1 9 1.8M9 1.8L6.4 1.4M9 1.8L7.7 4"/></svg><p>请把手机竖过来玩</p></div>
+<section id="chat" aria-label="聊天" hidden>
+  <header><b>聊天</b><button id="chX" aria-label="收起聊天"></button></header><button id="chGo" hidden></button>
+  <ol id="chL" aria-live="polite" tabindex="0"></ol><p id="chE" role="alert" hidden></p>
+  <form id="chF"><input id="chI" maxlength="60" placeholder="说点什么" aria-label="聊天内容" autocomplete="off" enterkeyhint="send"><button>发送</button></form>
+</section>
 <div id="netbar" role="status" hidden></div>
 <div id="parade" role="dialog" aria-modal="true" aria-label="人物展览" tabindex="-1" hidden></div>
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><div id="sheet"></div></div></div>
-<script src="js/engine.js?v=a40cf212"></script><script src="js/heroes.js?v=f6219a0b"></script><script src="js/think.js?v=4975af33"></script><script src="js/why.js?v=0fe9185c"></script><script src="js/assets.js?v=1056b8a8"></script><script src="js/art.js?v=9c75d694"></script><script src="js/grand.js?v=05d8665c"></script><script src="js/sword.js?v=0ec8b49b"></script><script src="js/porridge.js?v=16226fa5"></script><script src="js/shield.js?v=a6548fcd"></script><script src="js/hat.js?v=a010346c"></script><script src="js/drum.js?v=4fa6cf9c"></script><script src="js/props.js?v=ad346dc8"></script><script src="js/battle.js?v=92c27f22"></script><script src="js/audio.js?v=2b0c947e"></script><script src="js/net.js?v=fb4a85db"></script><script src="js/speech.js?v=b63d7e2b"></script><script src="js/mouse.js?v=23b44035"></script><script src="js/ui.js?v=42c11e32"></script><script src="js/online.js?v=267914cd"></script>
+<script src="js/engine.js?v=a40cf212"></script><script src="js/heroes.js?v=f6219a0b"></script><script src="js/think.js?v=4975af33"></script><script src="js/why.js?v=0fe9185c"></script><script src="js/assets.js?v=1056b8a8"></script><script src="js/art.js?v=9c75d694"></script><script src="js/grand.js?v=05d8665c"></script><script src="js/sword.js?v=0ec8b49b"></script><script src="js/porridge.js?v=16226fa5"></script><script src="js/shield.js?v=a6548fcd"></script><script src="js/hat.js?v=a010346c"></script><script src="js/drum.js?v=4fa6cf9c"></script><script src="js/props.js?v=ad346dc8"></script><script src="js/battle.js?v=92c27f22"></script><script src="js/audio.js?v=2b0c947e"></script><script src="js/net.js?v=fb4a85db"></script><script src="js/speech.js?v=b63d7e2b"></script><script src="js/mouse.js?v=23b44035"></script><script src="js/ui.js?v=b391c735"></script><script src="js/chat.js?v=ffdc22e7"></script><script src="js/online.js?v=4e494b9f"></script>
 </body>
 </html>

@@ -7,16 +7,20 @@ const rand = () => randomInt(2 ** 32) / 2 ** 32, sleep = ms => new Promise(r => 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const cleanName = s => [...String(s ?? '').replace(/[<>&"'`\p{C}]/gu, '').trim()].slice(0, 8).join('');
 
+/* 聊天：一条最多 60 个字，10 秒内最多 5 条，只留最近 60 条。去掉换行、控制字符和会打乱文字方向的字符，叠在一起的附加符号只留两个 */
+const TALK = {len: 60, many: 5, span: 10000, keep: 60};
+const cleanTalk = s => { const t = [...String(s ?? '').slice(0, 1000).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/[\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim()].slice(0, TALK.len).join('').trim(); return /[^\s\p{C}\p{M}\u3164\u115f\u1160\uffa0]/u.test(t) ? t : ''; };
+
 class Room {
   /* rate：时间倍率，测试里调小；onClose：房间没了时叫一声 */
-  constructor(code, {size = 8, hard = false, rate = 1, onClose = () => {}} = {}) { Object.assign(this, {code, size: size === 5 ? 5 : 8, hard: hard === true, rate, onClose, men: [], state: 'lobby', G: null, wait: null, askNo: 0, closed: false}); this.watch(); }
+  constructor(code, {size = 8, hard = false, rate = 1, onClose = () => {}} = {}) { Object.assign(this, {code, size: size === 5 ? 5 : 8, hard: hard === true, rate, onClose, men: [], state: 'lobby', G: null, wait: null, askNo: 0, manNo: 0, talks: [], talkNo: 0, closed: false}); this.watch(); }
   ms(n) { return n * this.rate; }
 
   /* ---------- 进出 ---------- */
   join(name, conn) {
     if (this.closed) return {err: '房间已经关了'}; if (this.state !== 'lobby') return {err: '这一局已经开始，等打完再来'}; if (this.men.length >= this.size) return {err: `房间满了，最多 ${this.size} 人`};
     let n = cleanName(name) || '客人'; if (this.men.some(m => m.name === n)) { let k = 2; while (this.men.some(m => m.name === n + k)) k++; n += k; }
-    const m = {name: n, token: randomBytes(16).toString('hex'), conn, seat: -1, auto: false, miss: 0, gone: 0, sent: {}}; this.men.push(m); this.host ||= m; this.hello(m); this.lobby(); this.watch(); return {man: m};
+    const m = {no: ++this.manNo, said: [], name: n, token: randomBytes(16).toString('hex'), conn, seat: -1, auto: false, miss: 0, gone: 0, sent: {}}; this.men.push(m); this.host ||= m; this.hello(m); this.lobby(); this.watch(); return {man: m};
   }
   back(token, conn) {
     const m = this.men.find(m => m.token === token); if (!m || this.closed) return {err: '回不去了，这个房间已经关了'};
@@ -42,7 +46,12 @@ class Room {
   /* ---------- 发消息 ---------- */
   send(m, o) { if (m.conn) m.conn.send(o); }
   all(o) { for (const m of this.men) this.send(m, o); }
-  hello(m) { this.send(m, {k: 'in', code: this.code, token: m.token}); }
+  hello(m) { this.send(m, {k: 'in', code: this.code, token: m.token, no: m.no}); this.send(m, {k: 'talks', l: this.talks}); }
+  /* 聊天：发给房间里所有人。开打后带上座位，别人看得到是谁说的；选角色时座位还没公开，不带。出局的人照常能说，只标出来 */
+  talk(m, x) {
+    if (this.closed || !this.men.includes(m) || !(x = cleanTalk(x))) return; const t = Date.now(); m.said = m.said.filter(a => t - a < TALK.span); if (m.said.length >= TALK.many) { this.send(m, {k: 'talk', no: true}); return; } m.said.push(t);
+    const s = this.state === 'play' ? m.seat : -1, l = {n: ++this.talkNo, u: m.no, name: m.name, s, x}; if (s >= 0 && !this.G.ps[s].alive) l.out = true; this.talks.push(l); if (this.talks.length > TALK.keep) this.talks.shift(); this.all({k: 'talk', t: l});
+  }
   lobby() { for (const m of this.men) this.send(m, {k: 'room', code: this.code, size: this.size, hard: this.hard, state: this.state, me: this.men.indexOf(m), men: this.men.map(x => ({name: x.name, on: !!x.conn, host: x === this.host}))}); if (this.state === 'play') this.all({k: 'who', names: this.names()}); }
   /* 座位上是谁：真人写名字和在不在线，电脑为 null */
   names() { return this.G.ps.map(p => { const m = this.men.find(m => m.seat === p.i); return m ? {name: m.name, on: !!m.conn, auto: m.auto} : null; }); }
@@ -51,7 +60,7 @@ class Room {
   setSize(m, n) { if (m !== this.host || this.state !== 'lobby' || ![5, 8].includes(n) || this.men.length > n) return; this.size = n; this.lobby(); }
   setHard(m, on) { if (m !== this.host || this.state !== 'lobby') return; this.hard = on === true; this.lobby(); }
   start(m) {
-    if (m !== this.host || this.state !== 'lobby') return; this.state = 'draft'; const roles = shuffle(CD.SETUPS[this.size].slice()), seats = shuffle([...roles.keys()]);
+    if (m !== this.host || this.state !== 'lobby') return; this.state = 'draft'; for (const l of this.talks) l.s = -1; /* 上一局的座位作废 */ const roles = shuffle(CD.SETUPS[this.size].slice()), seats = shuffle([...roles.keys()]);
     this.men.forEach((x, i) => Object.assign(x, {seat: seats[i], auto: false, miss: 0, sent: {}})); this.D = CD.draft(roles, rand); this.lobby(); this.pickNext();
   }
   owner(i) { return this.men.find(m => m.seat === i); }
@@ -107,4 +116,4 @@ class Room {
   }
   setAuto(m, on, quiet) { if (this.state !== 'play') return; m.auto = !!on; m.miss = 0; this.send(m, {k: 'auto', on: m.auto, late: !!quiet}); this.all({k: 'who', names: this.names()}); const w = this.wait; if (on && !quiet && w?.m === m) w.end(this.bot(w.r)); }
 }
-module.exports = {Room, CD, cleanName};
+module.exports = {Room, CD, cleanName, cleanTalk, TALK};

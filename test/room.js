@@ -1,5 +1,5 @@
 // 联机房间测试：几名假玩家随机点选打完整局，查卡死、泄露（别人的手牌、身份、牌堆有没有发出去；开市、赠毒菇、从弃牌堆捡回这类当众亮过的不算）、断线回来、超时和乱发消息。用法 node test/room.js 局数
-const {Room, CD} = require('../server/room.js'); CD.THINK.ms = 15; const N = +process.argv[2] || 20, bad = [], sum = {}; const rnd = a => a[Math.random() * a.length | 0], some = (l, n) => l.slice().sort(() => Math.random() - .5).slice(0, n);
+const {Room, CD, cleanTalk, TALK} = require('../server/room.js'); CD.THINK.ms = 15; const N = +process.argv[2] || 20, bad = [], sum = {}; const rnd = a => a[Math.random() * a.length | 0], some = (l, n) => l.slice().sort(() => Math.random() - .5).slice(0, n);
 const ids = (o, l = []) => { if (o && typeof o === 'object') { if (o.$c !== undefined) l.push(o.$c); for (const k in o) ids(o[k], l); } return l; };
 /* 一名假玩家：和浏览器一样还原对局，再从能选的里面随机选；偶尔乱答、装死、断线 */
 class Fake {
@@ -51,5 +51,13 @@ class Fake {
     const R = new Room('E', {size: 5, rate: .005}), F = [0, 1, 2, 3].map(i => new Fake(R, '玩家' + i, {})); for (const f of F) { f.check = () => {}; f.man = R.join(f.name, f.plug()).man; } R.start(F[0].man); for (let i = 0; i < 200 && !end; i++) await zz(5);
     const off = f => { const c = f.conn; f.conn = null; R.drop(f.man, c); }; off(F[1]); off(F[2]); off(F[3]); F[2].man.gone -= 1000; end(); await zz(5);
     if (R.state !== 'lobby' || !R.men.includes(F[1].man) || R.men.includes(F[2].man)) bad.push('打完时刚断线的人被请走了，或者早就掉线的没请走'); if (R.back(F[1].token, F[1].plug()).err) bad.push('打完时刷新网页，回不到房间'); await zz(400); if (!R.men.includes(F[1].man) || R.men.includes(F[3].man)) bad.push('回来的人又被请走了，或者一直不回来的没让出位子'); R.close(); CD.Game.prototype.run = run; }
+  /* 聊天：人人收到、断线接回能补看、限速、清掉乱码、选角色时不带座位、出局的人标出来、消息里没有口令 */
+  { const run = CD.Game.prototype.run, zz = ms => new Promise(r => setTimeout(r, ms)); let end; CD.Game.prototype.run = () => new Promise(r => { end = r; }); const R = new Room('L', {size: 5, rate: .005}), F = [0, 1, 2].map(i => new Fake(R, '玩家' + i, {}));
+    for (const f of F) { f.check = () => {}; f.heard = []; const get = f.get; f.get = function (d) { if (d.k === 'talk') this.heard.push(d); if (d.k === 'talks') this.old = d.l; get.call(this, d); }; f.man = R.join(f.name, f.plug()).man; } const last = f => f.heard.at(-1)?.t, want = (ok, s) => { if (!ok) bad.push('聊天：' + s); };
+    R.talk(F[0].man, '  你\n好\u202e '); want(F.every(f => last(f)?.x === '你 好' && last(f).name === '玩家0' && last(f).s === -1), '等人时没有人人收到'); const n = F[0].heard.length; for (const x of [undefined, null, '', ' \n', '\u200b', '\u3164']) R.talk(F[0].man, x); want(F[0].heard.length === n, '空消息发出去了');
+    want([...cleanTalk('灯'.repeat(500))].length === TALK.len && cleanTalk('a' + '\u0301'.repeat(50)).length === 3 && cleanTalk('👨‍👩‍👧') === '👨‍👩‍👧', '长度或表情处理不对'); R.talk({no: 9, said: []}, '外人'); want(F[0].heard.length === n, '不在房间里的人也能说');
+    for (let i = 0; i < 9; i++) R.talk(F[1].man, '刷' + i); want(F[0].heard.length === n + TALK.many && F[1].heard.at(-1).no === true && !F[0].heard.some(d => d.no), '限速不对'); R.start(F[0].man); R.talk(F[2].man, '选谁'); want(last(F[0]).s === -1, '选角色时漏了座位'); for (let i = 0; i < 200 && !end; i++) await zz(5);
+    R.talk(F[2].man, '开打'); want(last(F[0]).s === F[2].man.seat && !last(F[0]).out, '对局中没带座位'); R.G.ps[F[2].man.seat].alive = false; R.talk(F[2].man, '我没了'); want(last(F[0]).out === true, '出局没标出来'); const c = F[1].conn; F[1].conn = null; R.drop(F[1].man, c); R.talk(F[0].man, '还在吗'); R.back(F[1].token, F[1].plug()); want(F[1].old.at(-1).x === '还在吗', '断线回来没补上');
+    want(!F.some(f => F.some(g => JSON.stringify([f.heard, f.old]).includes(g.token))), '消息里带了口令'); end(); await zz(5); R.close(); CD.Game.prototype.run = run; }
   const kinds = {}; for (const b of bad) kinds[b] = (kinds[b] || 0) + 1; console.log(`${N} 局`, sum, '问题', bad.length); Object.entries(kinds).slice(0, 8).forEach(([k, n]) => console.log(n, '次', k)); process.exit(bad.length ? 1 : 0);
 })();
