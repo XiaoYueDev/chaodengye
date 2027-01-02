@@ -3,7 +3,7 @@
 const {chromium} = require('playwright'), {spawn} = require('child_process'), path = require('path');
 const PORT = 8000 + process.pid % 1000, N = +process.argv[2] || 3, dir = process.argv[3], url = `http://127.0.0.1:${PORT}/`, zz = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
-  const srv = spawn('node', [path.resolve(__dirname, '../server/index.js')], {env: {...process.env, PORT, RATE: .03}, stdio: ['ignore', 'ignore', 'pipe']}); let bad = 0, srvErr = ''; srv.stderr.on('data', b => { srvErr += b; }); await zz(800); const br = await chromium.launch();
+  const data = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'cdy-')); const srv = spawn('node', [path.resolve(__dirname, '../server/index.js')], {env: {...process.env, PORT, RATE: .03, DATA_DIR: data}, stdio: ['ignore', 'ignore', 'pipe']}); let bad = 0, srvErr = ''; srv.stderr.on('data', b => { srvErr += b; }); await zz(800); const br = await chromium.launch();
   /* 在网页里不停随机点，直到这一局结束 */
   const bot = () => { const rnd = a => a[Math.random() * a.length | 0], q = s => [...document.querySelectorAll(s)], $ = id => document.getElementById(id); window.__n = {asked: 0, over: 0}; let last = '';
     setInterval(() => { if (!$('pick').hidden || $('game').hidden) { const b = $('goo'), g = document.querySelector('#heroInfo .go'); if (b && !$('modal').hidden) b.click(); else if (!$('pick').hidden && g && !g.disabled) g.click(); return; }
@@ -32,5 +32,5 @@ const PORT = 8000 + process.pid % 1000, N = +process.argv[2] || 3, dir = process
     } catch (e) { await say(e.message); } finally { for (const p of ps) await p.context().close(); }
   };
   for (let i = 0; i < N; i += 3) await Promise.all(Array.from({length: Math.min(3, N - i)}, (_, j) => room(i + j)));
-  if (srvErr) { bad++; console.log('服务报错', srvErr.slice(0, 600)); } console.log(bad ? `有 ${bad} 处问题` : '全部通过'); await br.close(); srv.kill(); process.exit(bad ? 1 : 0);
+  if (srvErr) { bad++; console.log('服务报错', srvErr.slice(0, 600)); } console.log(bad ? `有 ${bad} 处问题` : '全部通过'); await br.close(); srv.kill(); require('fs').rmSync(data, {recursive: true}); process.exit(bad ? 1 : 0);
 })();

@@ -931,7 +931,7 @@ function clickCard(c) { if (!req || !sel || req.tray) return; endArm = false; co
 function clickSeat(p) { const s = req && sel ? state() : null; if (s && s.targets.includes(p)) { if (sel.targets.includes(p)) sel.targets = sel.targets.filter(x => x !== p); else { if (s.tmax === 1) sel.targets = [p]; else if (sel.targets.length < s.tmax) sel.targets.push(p); } SND.play('aim'); render(); } else if (G) detail(p); }
 function confirm() { const s = state(); if (!req || !s.ok || early()) return; SND.play('ok'); const r = req, pe = cardEl.get(sel.cards[0]); from = pe ? box(pe) : null; if (r.t === 'yes') answer(true); else if (r.t === 'cards') answer(sel.cards); else if (r.t === 'targets') answer(sel.targets); else if (r.t === 'give') answer({cards: sel.cards, targets: sel.targets}); else if (r.t === 'play') answer(sel.skill ? {skill: sel.skill.id, cards: sel.cards, targets: sel.targets} : {card: sel.cards[0], targets: sel.targets}); }
 function cancel() { if (!req || req.tray) return; SND.play('cancel'); endArm = false; const r = req; if (r.t === 'play') { sel = {cards: [], targets: [], skill: null}; render(); } else if (r.t === 'yes') answer(false); else if (r.t === 'option') { if (r.opt) answer(null); } else if (r.opt) answer(r.t === 'give' ? null : []); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) { tipHide(); return; } if (!$('modal').hidden) { if (e.key === 'Escape' && modalClose) modalClose(); return; } if ($('game').hidden) return; if (e.key === 'Enter' && document.activeElement.tagName !== 'BUTTON') confirm(); else if (e.key === 'Escape') cancel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) { tipHide(); return; } if (!$('modal').hidden) { if (e.key === 'Escape' && modalClose) modalClose(); return; } if ($('game').hidden || !$('life').hidden) return; if (e.key === 'Enter' && document.activeElement.tagName !== 'BUTTON') confirm(); else if (e.key === 'Escape') cancel(); });
 
 /* ---------- 说明气泡：牌、装备、技能、角色。电脑上悬停弹出，停满 2 秒固定；手机上点一下就固定，点别处收起 ---------- */
 const TOUCH = matchMedia('(hover: none)').matches, KN = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.n, k])), SK = {}; for (const h of Object.values(HEROES)) for (const k of h.skills) SK[k.id] = k; SK.scout = CD.SCOUT;
@@ -954,10 +954,10 @@ function roleTip(p) {
 }
 function seatTip(p) {
   const k = p.shown || p === me ? p.role : guess[p.i], r = p.shown || p === me ? ROLES[k].n : k ? `你猜是${ROLES[k].n}` : '身份未知', e = G.eqs(p), st = status(p);
-  return `<div class="tk">${fc(p)}<div class="t1">${p.veil ? '' : seal(facOf(p))}<b>${hd(p).n}</b><em>${hd(p).title}</em></div><i class="idt">${k ? mark(k) : ic('eye')}${r}</i></div>${seatStats(p)}${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}${e.length ? `<p class="t3">${e.map(c => `<span>${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('')}</p>` : ''}${st.length ? chips(st) : ''}${p.sk.map(k => `<div class="t4${asleep(p, k) ? ' zz' : ''}"><b>${k.n}${asleep(p, k) ? '<small>未生效</small>' : ''}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
+  return `<div class="tk">${fc(p)}<div class="t1">${p.veil ? '' : seal(facOf(p))}<b>${hd(p).n}</b><em>${hd(p).title}</em></div><i class="idt">${k ? mark(k) : ic('eye')}${r}</i></div>${seatStats(p)}${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}${net?.link(p.i) || ''}${e.length ? `<p class="t3">${e.map(c => `<span>${ART.icon(c.k)}${KINDS[c.k].n}</span>`).join('')}</p>` : ''}${st.length ? chips(st) : ''}${p.sk.map(k => `<div class="t4${asleep(p, k) ? ' zz' : ''}"><b>${k.n}${asleep(p, k) ? '<small>未生效</small>' : ''}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 }
 /* “还有 N 项”的气泡：只说收起来的那几个标记 */
-function foldTip(p) { const l = folded(p); return l.length ? `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>收起的 ${l.length} 个标记</em></div></div><div class="mks">${l.map(x => `<div><i>${x.t}</i><p>${pict(x.say)}</p></div>`).join('')}</div>${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}` : ''; }
+function foldTip(p) { const l = folded(p); return l.length ? `<div class="tk">${fc(p)}<div class="t1"><b>${hd(p).n}</b><em>收起的 ${l.length} 个标记</em></div></div><div class="mks">${l.map(x => `<div><i>${x.t}</i><p>${pict(x.say)}</p></div>`).join('')}</div>${TOUCH ? `<button class="full" data-full="${p.i}">看完整角色牌</button>` : ''}${net?.link(p.i) || ''}` : ''; }
 const heroTip = h => `<div class="tk"><span class="fc" style="--f:${FAC[h.fac]}">${ART.face(h.id)}</span><div class="t1"><b>${h.n}</b><em>${h.title}</em></div></div>${h.skills.map(k => `<div class="t4"><b>${k.n}</b><div>${skHTML(k.d)}</div></div>`).join('')}`;
 /* 阶段条的气泡：这一阶段做什么，场上谁有技能在这时发动 */
 function phTip(k) {
@@ -1009,7 +1009,7 @@ document.addEventListener('click', e => {
   if (k === 'both') { setTimeout(() => { if (T.t.isConnected) tipPin(T.t); }); return; } // 等点击处理完、画面刷新后再摆气泡
   e.preventDefault(); e.stopPropagation(); if (T.t !== T.was) tipPin(T.t);
 }, true);
-tip.addEventListener('click', e => { const b = e.target.closest('[data-full]'); if (b && G) { const p = G.ps[b.dataset.full]; tipHide(); detail(p); } });
+tip.addEventListener('click', e => { const z = e.target.closest('[data-who]'); if (z) { tipHide(); CD.ACC.open(+z.dataset.who); return; } const b = e.target.closest('[data-full]'); if (b && G) { const p = G.ps[b.dataset.full]; tipHide(); detail(p); } });
 document.addEventListener('contextmenu', e => { if (TOUCH && tipFind(e.target)) e.preventDefault(); });
 
 /* ---------- 画面刷新：只改变了的部分，才能有过渡 ---------- */
@@ -1148,7 +1148,7 @@ function result() {
 }
 home();
 /* 给联机（online.js）用的入口 */
-CD.UI = {$, ic, mark, fc, head, show, modal, close, home, render, table, onEv, ask, answer, wait, say, store, SND, justify,
+CD.UI = {$, ic, mark, ART, lifeJS, heroPop: id => modal(heroCard(HEROES[id]) + X, 'solo'), fc, head, show, modal, close, home, render, table, onEv, ask, answer, wait, say, store, SND, justify,
   get G() { return G; }, get req() { return req; }, set net(x) { net = x; document.body.classList.toggle('net', !!x); }, set rush(x) { rush = x; }, set auto(x) { auto = x; setBtns(); },
   log(l, old) { G.logs.push(...l); if (old) heard = G.logs.length; }, // old：断线回来时补的旧记录，不算进下一步的说明
   /* 离开牌桌，扔掉没答完的询问 */

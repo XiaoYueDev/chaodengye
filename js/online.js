@@ -2,7 +2,7 @@
    只有服务器发的网页带 data-ws 时才启用；GitHub Pages 上没有这个标记，联机入口不出现 */
 (function () {
 'use strict';
-const CD = window.CD, U = CD.UI, CHAT = CD.CHAT, {$, ic, mark, store} = U, url = document.body.dataset.ws; if (!url) return;
+const CD = window.CD, U = CD.UI, CHAT = CD.CHAT, ACC = CD.ACC, {$, ic, mark, store} = U, url = document.body.dataset.ws; if (!url) return;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), keep = {get() { try { return JSON.parse(sessionStorage.getItem('cdy-room')); } catch { return null; } }, set(v) { store.set('room', v); try { if (v) sessionStorage.setItem('cdy-room', JSON.stringify(v)); else sessionStorage.removeItem('cdy-room'); } catch { /* 无痕模式 */ } }};
 let ws = null, room = null, seat = 0, names = [], chain = Promise.resolve(), queued = 0, asking = 0, gone = new Set(), until = 0, span = 0, tick = 0, tries = 0, first = null, heard = 0, epoch = 0, ended = false, form = null;
 const say = o => { if (!ws || ws.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; };
@@ -22,7 +22,7 @@ setInterval(() => { if (!ws) return; if (Date.now() - heard > 15000) { const w =
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (room || first?.k === 'back') && keep.get() && !ws) { tries = 0; epoch++; connect({k: 'back', ...keep.get()}); } });
 const note = s => { const b = $('netbar'); b.hidden = !s; b.textContent = s || ''; };
 /* 离开房间，回到首页或联机页 */
-function out(why, home) { const w = ws; ws = null; if (w) { w.onclose = null; w.close(); } epoch++; keep.set(null); room = null; names = []; chain = Promise.resolve(); queued = 0; asking = 0; clearInterval(tick); note(''); CHAT.off(); U.drop(); U.net = null; if (home) U.home(); else { lobby(); if (why) fail(why); } }
+function out(why, home) { ACC.shut(); const w = ws; ws = null; if (w) { w.onclose = null; w.close(); } epoch++; keep.set(null); room = null; names = []; chain = Promise.resolve(); queued = 0; asking = 0; clearInterval(tick); note(''); CHAT.off(); U.drop(); U.net = null; if (home) U.home(); else { lobby(); if (why) fail(why); } }
 const fail = s => { const e = $('lobErr'); if (e) e.textContent = s; busy(false); }, busy = on => { for (const b of $('lob').querySelectorAll('.join button')) b.disabled = on; };
 
 /* ---------- 收消息：有动画的排队播，不能等的马上办 ---------- */
@@ -40,12 +40,12 @@ const now = {
   done(d) { gone.add(d.id); if (asking === d.id) { asking = 0; until = 0; CHAT.turn(0); if (U.req) U.answer(null); } }
 };
 const inTurn = {
-  draft(d) { ended = false; U.drop(); CHAT.float(); clock(d.left); if (d.opts && !d.mine) { U.draft(d); return; }
+  draft(d) { ended = false; ACC.shut(); U.drop(); CHAT.float(); clock(d.left); if (d.opts && !d.mine) { U.draft(d); return; }
     U.modal(U.say(d.mine ? 'keeper' : d.role, d.mine ? `你选了${CD.HEROES[d.mine].n}` : `你是${CD.ROLES[d.role].n}，${d.no} 号位`, `<p>${d.mine ? '等其他人选好就开局。' : '掌灯人正在选角色。选完亮出，就轮到你选。'}</p>`, `<div class="row">${CHAT.button}</div>`), '', null); CHAT.count(); },
-  play(d) { ended = false; clearInterval(tick); U.drop(); CHAT.float(); seat = d.seat; names = d.names; const G = CD.board(d.heroes); CD.patch(G, d.v); U.table(G, seat); U.log(d.logs, true); U.render(); if (G.round) return; const p = G.ps[seat]; $('banner').hidden = true; note2(`你是${CD.ROLES[p.role].n}，用${(p.veil || p).n}`); },
+  play(d) { ended = false; ACC.shut(); clearInterval(tick); U.drop(); CHAT.float(); seat = d.seat; names = d.names; const G = CD.board(d.heroes); CD.patch(G, d.v); U.table(G, seat); U.log(d.logs, true); U.render(); if (G.round) return; const p = G.ps[seat]; $('banner').hidden = true; note2(`你是${CD.ROLES[p.role].n}，用${(p.veil || p).n}`); },
   async ev(d) { const G = U.G; if (!G) return; CD.patch(G, d.v); if (d.l) U.log(d.l); if (!d.e) { U.render(); return; } if (d.e.t === 'over') { ended = true; until = 0; CHAT.turn(0); } await U.onEv(CD.unpack(d.e, G)); },
-  book(d) { if (U.G) { U.G.logs = d.l; U.G.tape = d.tape; } }, // 打完后补发的完整记录，带电脑的决策依据和对局回顾用的流水账
-  ask(d) { const G = U.G; if (!G || gone.has(d.id)) return; asking = d.id; until = performance.now() + d.left; span = d.left; const r = CD.unpack(d.r, G); if (d.poll) r.poll = {}; r.left = d.id;
+  book(d) { if (U.G) { U.G.logs = d.l; U.G.tape = d.tape; U.G.booked = d.gain; } if (d.gain) ACC.old(); }, // 打完后补发的完整记录，带电脑的决策依据和对局回顾用的流水账；gain 是这局得的金币和成就
+  ask(d) { const G = U.G; if (!G || gone.has(d.id)) return; if (ACC.shown) { ACC.shut(); note2('轮到你了，已经回到牌局'); } asking = d.id; until = performance.now() + d.left; span = d.left; const r = CD.unpack(d.r, G); if (d.poll) r.poll = {}; r.left = d.id;
     CHAT.turn(until); U.ask(G.ps[seat], r).then(v => { if (asking !== d.id || gone.has(d.id)) return; asking = 0; until = 0; CHAT.turn(0); say({k: 'ans', id: d.id, a: CD.packAnswer(r, v), mute: !!r.poll?.mute}); if (U.G) U.render(); }); }
 };
 function got(d) { if (Object.hasOwn(now, d.k)) now[d.k](d); else if (Object.hasOwn(inTurn, d.k)) later(() => inTurn[d.k](d)); }
@@ -56,35 +56,44 @@ function clock(ms) { clearInterval(tick); const end = performance.now() + ms, f 
 /* ---------- 给 ui.js 用的 ---------- */
 const API = {
   pend: false, pick(id) { say({k: 'pick', id}); }, auto(on) { say({k: 'auto', on}); }, leave() { say({k: 'leave'}); out('', true); }, again() { U.drop(); lobby(); }, name: i => names[i] ? esc(names[i].name) : '',
+  /* 气泡里的“看主页”。电脑玩家没有主页 */
+  link: i => ACC.on && names[i]?.u ? `<button class="full who" data-who="${names[i].u}">${esc(names[i].name)}${names[i].t ? `<i>${esc(names[i].t)}</i>` : ''}的主页</button>` : '',
   /* 每次刷新画面后补上联机才有的东西：座位上的玩家名字、自己的倒计时条 */
   draw() {
     const G = U.G, t = $('tick'), left = until - performance.now(); if (!G) return;
-    G.ps.forEach((p, i) => { const el = document.querySelector(`.seat[data-p="${i}"]`); let x = el.querySelector('.man'); if (!x) { x = document.createElement('div'); x.className = 'man'; el.append(x); } const m = names[i], s = i === seat ? '' : m ? m.name : '电脑', c = 'man' + (m ? m.on ? m.auto ? ' auto' : '' : ' off' : ' bot'); if (x.textContent !== s) x.textContent = s; x.className = c; x.title = m ? m.on ? m.auto ? '托管中' : '' : '掉线了，电脑接着打' : ''; });
+    G.ps.forEach((p, i) => { const el = document.querySelector(`.seat[data-p="${i}"]`); let x = el.querySelector('.man'); if (!x) { x = document.createElement('div'); x.className = 'man'; x.onclick = e => { const u = names[i]?.u; if (!u || !ACC.on) return; e.stopPropagation(); ACC.open(u); }; el.append(x); } const m = names[i], s = i === seat ? '' : m ? m.name : '电脑', c = 'man' + (m ? m.on ? m.auto ? ' auto' : '' : ' off' : ' bot'); const t = s && m?.t || '', k = s + '|' + t; if (x.dataset.v !== k) { x.dataset.v = k; x.innerHTML = s ? `<b>${esc(s)}</b>${t ? `<i>${esc(t)}</i>` : ''}` : ''; } x.className = c + (m?.u && ACC.on ? ' lk' : ''); x.title = m ? m.on ? m.auto ? '托管中' : '' : '掉线了，电脑接着打' : ''; if (m?.u && ACC.on && !x.title) x.title = '看主页'; });
     if (!U.req || left <= 0) { t.hidden = true; t.dataset.id = ''; return; } if (t.dataset.id === String(asking)) return; t.dataset.id = asking; t.hidden = false; t.innerHTML = `<i style="animation-duration:${span}ms;animation-delay:${left - span}ms"></i>`;
   }
 };
 
 /* ---------- 联机页：没进房间时建房或加入，进了房间就等人 ---------- */
-function lobby() { U.show('lobby'); if (room) { inside(); CHAT.dock(); } else { CHAT.off(); outside(); } }
+function lobby() { U.show('lobby'); if (ACC.shown) $('life').hidden = false; top(); if (room) { inside(); CHAT.dock(); } else { CHAT.off(); outside(); } }
+/* 右上角：自己的联机生涯。领过游客号才有数，没领过点开时再领 */
+function top() { const b = $('btnMe'), m = ACC.me; b.hidden = !ACC.on; b.innerHTML = `${ic('medal')}<span>联机生涯</span>${m ? `<b>${m.data.wallet.coins}</b>` : ''}`; if (ACC.on && !m && ACC.token) ACC.ensure().then(m => { if (m) { top(); tell(); } }, () => {}); }
+/* 名字下面一行：现在是什么身份 */
+function tell() { const e = $('lobMe'), m = ACC.me; if (!e) return; const n = $('nick'); if (m?.data.me.nick && !n.value) n.value = m.data.me.nick; e.innerHTML = m?.account ? `<span>账号 ${esc(m.account)}，战绩跟着账号走</span>` : m ? `<span>游客号 #${m.no}，清掉浏览器数据就没了</span><button type="button" data-f="register">注册账号</button>` : `<span>第一次玩会自动发一个游客号，战绩和金币记在上面</span><button type="button" data-f="signIn">已有账号，登录</button>`; const b = e.querySelector('button'); if (b) b.onclick = () => b.dataset.f === 'signIn' ? ACC.signIn() : ACC.go('register'); }
 function outside() {
   const nick = store.get('nick', ''), code = form?.code || ''; form = null; $('lobT').textContent = '和朋友联机';
-  $('lob').innerHTML = `<label class="nick"><span>你的名字</span><input id="nick" maxlength="8" value="${esc(nick)}" placeholder="最多 8 个字" autocomplete="nickname"></label>
+  $('lob').innerHTML = `<label class="nick"><span>你的名字</span><input id="nick" maxlength="12" value="${esc(nick)}" placeholder="最多 12 个字" autocomplete="nickname"></label>${ACC.on ? '<p id="lobMe"></p>' : ''}
     <div class="join"><form id="fJoin"><h3>加入房间</h3><p>输入朋友发来的六位号码</p><input id="code" inputmode="numeric" maxlength="6" value="${esc(code)}" placeholder="房间号" aria-label="房间号" autocomplete="off"><button class="go">加入</button></form>
     <form id="fMake"><h3>创建房间</h3><p>一个人也能开，空位由电脑补齐</p><div class="seg" id="mkN"><button type="button" data-v="8" class="on">八人局</button><button type="button" data-v="5">五人局</button></div><div class="seg" id="mkH"><button type="button" data-v="" class="on">普通电脑</button><button type="button" data-v="1">困难电脑</button></div><button class="go">创建</button></form></div><p id="lobErr" role="alert"></p>`;
   let n = 8, hard = false; for (const [id, f] of [['mkN', v => { n = +v; }], ['mkH', v => { hard = !!v; }]]) for (const b of $(id).children) b.onclick = () => { f(b.dataset.v); for (const x of $(id).children) x.className = x === b ? 'on' : ''; };
-  const go = o => { U.SND.init(); const name = $('nick').value.trim(); store.set('nick', name); $('lobErr').textContent = ''; busy(true); connect({...o, name}); };
+  const go = o => { U.SND.init(); const name = $('nick').value.trim(); store.set('nick', name); $('lobErr').textContent = ''; busy(true); const n = epoch; ACC.ensure(true).then(() => { if (n === epoch) connect({...o, name, me: ACC.token}); }, e => { fail(e.message); top(); tell(); }); }; tell();
   $('fJoin').onsubmit = e => { e.preventDefault(); const c = $('code').value.replace(/\D/g, ''); if (c.length !== 6) { fail('房间号是六位数字'); return; } go({k: 'join', code: c}); }; $('fMake').onsubmit = e => { e.preventDefault(); go({k: 'create', size: n, hard}); };
   $(nick ? 'code' : 'nick').focus({preventScroll: true});
 }
 function inside() {
   const {code, size, hard, men, me, state} = room, host = men[me]?.host, link = `${location.origin}${location.pathname}#${code}`, n = size - men.length; $('lobT').textContent = (size === 8 ? '八人局' : '五人局') + (hard ? '，困难电脑' : '');
   $('lob').innerHTML = `<div class="rm"><div class="code"><span>房间号</span><b>${code}</b><button id="cp" class="alt">复制邀请链接</button></div>
-    <ul class="men">${Array.from({length: size}, (_, i) => { const m = men[i]; return m ? `<li class="${i === me ? 'me' : ''}${m.on ? '' : ' off'}">${ic('ppl')}<b>${esc(m.name)}</b><em>${i === me ? '你' : ''}${m.host ? (i === me ? '，房主' : '房主') : ''}${m.on ? '' : '掉线了'}</em></li>` : `<li class="bot">${ic('dice')}<b>空位</b><em>电脑补上</em></li>`; }).join('')}</ul>
+    <ul class="men">${Array.from({length: size}, (_, i) => { const m = men[i]; return m ? `<li class="${i === me ? 'me' : ''}${m.on ? '' : ' off'}${ACC.on && m.u ? ' lk' : ''}"${ACC.on && m.u ? ` data-u="${m.u}" role="button" tabindex="0" title="看主页"` : ''}>${ic('ppl')}<span><b>${esc(m.name)}</b>${m.t ? `<i>${esc(m.t)}</i>` : ''}</span><em>${i === me ? '你' : ''}${m.host ? (i === me ? '，房主' : '房主') : ''}${m.on ? '' : '掉线了'}</em></li>` : `<li class="bot">${ic('dice')}<b>空位</b><em>电脑补上</em></li>`; }).join('')}</ul>
     ${host ? `<div class="seg" id="rmN">${[8, 5].map(v => `<button data-v="${v}" class="${v === size ? 'on' : ''}" ${v < men.length ? 'disabled' : ''}>${v === 8 ? '八人局' : '五人局'}</button>`).join('')}</div><div class="seg" id="rmH">${[false, true].map(v => `<button data-v="${v ? 1 : ''}" class="${v === hard ? 'on' : ''}">${v ? '困难电脑' : '普通电脑'}</button>`).join('')}</div>` : ''}
     ${state !== 'lobby' ? '<p class="tip">上一局还在收尾，马上就好。</p>' : host ? `<button class="go" id="rmGo">开始</button><p class="tip">${n ? `现在开始，${n} 个空位由电脑补上。` : '人齐了。'}身份和座位随机。</p>` : '<p class="tip">等房主开始。</p>'}</div>`;
-  $('cp').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(`来玩《潮灯夜》，房间号 ${code}：${link}`); } catch { ok = false; } if (ok) { $('cp').textContent = '已复制'; } else prompt2(link); };
+  for (const e of $('lob').querySelectorAll('[data-u]')) { e.onclick = () => ACC.open(+e.dataset.u); e.onkeydown = x => { if (x.key === 'Enter') e.onclick(); }; }
+  $('cp').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(invite()); } catch { ok = false; } if (ok) { $('cp').textContent = '已复制'; } else prompt2(link); };
   if (host) { for (const b of $('rmN').children) b.onclick = () => say({k: 'size', n: +b.dataset.v}); for (const b of $('rmH').children) b.onclick = () => say({k: 'hard', on: !!b.dataset.v}); if ($('rmGo')) $('rmGo').onclick = () => say({k: 'start'}); }
 }
+const invite = () => room ? `来玩《潮灯夜》，房间号 ${room.code}：${location.origin}${location.pathname}#${room.code}` : '';
+ACC.room = () => !!room; ACC.link = invite; ACC.here = no => !!room?.men.some(m => m.u === no); ACC.changed = () => { top(); tell(); const n = ACC.me?.data.me.nick; if (n) { store.set('nick', n); if ($('nick')) $('nick').value = n; } }; $('btnMe').onclick = () => ACC.open();
 const prompt2 = s => { $('cp').outerHTML = `<input class="lnk" readonly value="${esc(s)}" aria-label="邀请链接">`; document.querySelector('.lnk').select(); };
 $('btnLob').onclick = () => { if (room) API.leave(); else U.home(); };
 $('btnNet').hidden = false; $('btnNet').insertAdjacentHTML('afterbegin', ic('ppl')); $('btnNet').onclick = () => { const k = store.get('room', null); lobby(); if (k) offer(k); };

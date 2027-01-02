@@ -1,27 +1,30 @@
 /* 一个房间：等人、选角色、打一局、回到等人。规则全在这里跑（js/engine.js），每名玩家只收到自己能看的（js/net.js）。
    不碰网络：conn 是任何带 send(对象) 的东西，index.js 接 WebSocket，测试里接假的 */
-require('../js/engine.js'); require('../js/heroes.js'); require('../js/think.js'); require('../js/why.js'); const CD = require('../js/net.js'), {randomInt, randomBytes} = require('crypto');
+require('../js/engine.js'); require('../js/heroes.js'); require('../js/think.js'); require('../js/why.js'); require('../js/career.js'); const CD = require('../js/net.js'), {randomInt, randomBytes} = require('crypto');
 CD.THINK.ms = 500; // 困难档每步最多想多久。几个房间共用一个线程，想的时候会不断让出来
 const GRACE = 1500, AWAY = 10000, STAY = 60000, EMPTY = 5 * 60000; // 网络来回的宽限；掉线多久后由电脑接手；等候室里掉线多久后让出位子；没人在线多久后关房间
 const rand = () => randomInt(2 ** 32) / 2 ** 32, sleep = ms => new Promise(r => setTimeout(r, ms));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const cleanName = s => [...String(s ?? '').replace(/[<>&"'`\p{C}]/gu, '').trim()].slice(0, 8).join('');
+const cleanName = CD.CAREER.nick; // 最多 12 个字
 
 /* 聊天：一条最多 60 个字，10 秒内最多 5 条，只留最近 60 条。去掉换行、控制字符和会打乱文字方向的字符，叠在一起的附加符号只留两个 */
 const TALK = {len: 60, many: 5, span: 10000, keep: 60};
 const cleanTalk = s => { const t = [...String(s ?? '').slice(0, 1000).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/[\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim()].slice(0, TALK.len).join('').trim(); return /[^\s\p{C}\p{M}\u3164\u115f\u1160\uffa0]/u.test(t) ? t : ''; };
 
 class Room {
-  /* rate：时间倍率，测试里调小；onClose：房间没了时叫一声 */
-  constructor(code, {size = 8, hard = false, rate = 1, onClose = () => {}} = {}) { Object.assign(this, {code, size: size === 5 ? 5 : 8, hard: hard === true, rate, onClose, men: [], state: 'lobby', G: null, wait: null, askNo: 0, manNo: 0, talks: [], talkNo: 0, closed: false}); this.watch(); }
+  /* rate：时间倍率，测试里调小；onClose：房间没了时叫一声；settle：一局打完，把每名真人的战绩交出去存，返回各人的收获（server/store.js），没有存储就不给 */
+  constructor(code, {size = 8, hard = false, rate = 1, onClose = () => {}, settle = null} = {}) { Object.assign(this, {code, size: size === 5 ? 5 : 8, hard: hard === true, rate, onClose, settle, quits: [], men: [], state: 'lobby', G: null, wait: null, askNo: 0, manNo: 0, talks: [], talkNo: 0, closed: false}); this.watch(); }
   ms(n) { return n * this.rate; }
 
   /* ---------- 进出 ---------- */
-  join(name, conn) {
+  /* who：{id, title} 是哪个账号。同一个账号开两个窗口进来，只有先进来的那个记战绩 */
+  join(name, conn, who) {
     if (this.closed) return {err: '房间已经关了'}; if (this.state !== 'lobby') return {err: '这一局已经开始，等打完再来'}; if (this.men.length >= this.size) return {err: `房间满了，最多 ${this.size} 人`};
-    let n = cleanName(name) || '客人'; if (this.men.some(m => m.name === n)) { let k = 2; while (this.men.some(m => m.name === n + k)) k++; n += k; }
-    const m = {no: ++this.manNo, said: [], name: n, token: randomBytes(16).toString('hex'), conn, seat: -1, auto: false, miss: 0, gone: 0, sent: {}}; this.men.push(m); this.host ||= m; this.hello(m); this.lobby(); this.watch(); return {man: m};
+    const m = {no: ++this.manNo, uid: who?.id || 0, title: who?.title || '', twin: !!who && this.men.some(m => m.uid === who.id), said: [], name: this.unique(name), token: randomBytes(16).toString('hex'), conn, seat: -1, auto: false, miss: 0, gone: 0, sent: {}}; this.men.push(m); this.host ||= m; this.hello(m); this.lobby(); this.watch(); return {man: m};
   }
+  unique(s, me) { const n = cleanName(s) || '客人', has = x => this.men.some(m => m !== me && m.name === x); if (!has(n)) return n; let k = 2; while (has(n + k)) k++; return n + k; }
+  /* 改了名字或称号，房间里跟着变。名字只在等人时换，开打后不换 */
+  card(who, named) { let hit = false; for (const m of this.men) if (m.uid === who.id) { hit = true; m.title = who.title; if (named && who.nick && this.state === 'lobby') m.name = this.unique(who.nick, m); } if (hit) this.lobby(); }
   back(token, conn) {
     const m = this.men.find(m => m.token === token); if (!m || this.closed) return {err: '回不去了，这个房间已经关了'};
     const old = m.conn; m.conn = conn; m.gone = 0; m.miss = 0; m.auto = false; if (old && old !== conn) { old.man = null; old.send({k: 'kick', why: '你在别处打开了这一局'}); }
@@ -34,7 +37,8 @@ class Room {
   }
   /* 等候室里掉线的，位子留到断线满 STAY；刷新网页也会断一两秒，不能马上请走 */
   linger(m) { const at = m.gone; setTimeout(() => { if (this.state === 'lobby' && !m.conn && m.gone === at && this.men.includes(m)) this.leave(m); }, Math.max(0, this.ms(STAY) - (Date.now() - at))).unref?.(); }
-  leave(m) { // 主动离开，座位交给电脑
+  leave(m) { // 主动离开，座位交给电脑。出局以后才走的，这局照样记，按掉线算；没出局就走的不记
+    if (this.state === 'play' && this.G && !this.G.over && !this.G.ps[m.seat].alive) this.quits.push(m);
     this.men = this.men.filter(x => x !== m); if (this.host === m) this.host = this.men.find(x => x.conn) || this.men[0] || null; m.conn = null; m.left = true;
     if (this.state === 'draft') this.pickLate([m]); if (this.wait?.m === m) this.wait.end(this.bot(this.wait.r)); this.lobby(); if (!this.men.length) this.close(); else this.watch();
   }
@@ -52,9 +56,9 @@ class Room {
     if (this.closed || !this.men.includes(m) || !(x = cleanTalk(x))) return; const t = Date.now(); m.said = m.said.filter(a => t - a < TALK.span); if (m.said.length >= TALK.many) { this.send(m, {k: 'talk', no: true}); return; } m.said.push(t);
     const s = this.state === 'play' ? m.seat : -1, l = {n: ++this.talkNo, u: m.no, name: m.name, s, x}; if (s >= 0 && !this.G.ps[s].alive) l.out = true; this.talks.push(l); if (this.talks.length > TALK.keep) this.talks.shift(); this.all({k: 'talk', t: l});
   }
-  lobby() { for (const m of this.men) this.send(m, {k: 'room', code: this.code, size: this.size, hard: this.hard, state: this.state, me: this.men.indexOf(m), men: this.men.map(x => ({name: x.name, on: !!x.conn, host: x === this.host}))}); if (this.state === 'play') this.all({k: 'who', names: this.names()}); }
-  /* 座位上是谁：真人写名字和在不在线，电脑为 null */
-  names() { return this.G.ps.map(p => { const m = this.men.find(m => m.seat === p.i); return m ? {name: m.name, on: !!m.conn, auto: m.auto} : null; }); }
+  lobby() { for (const m of this.men) this.send(m, {k: 'room', code: this.code, size: this.size, hard: this.hard, state: this.state, me: this.men.indexOf(m), men: this.men.map(x => ({name: x.name, u: x.uid, t: x.title, on: !!x.conn, host: x === this.host}))}); if (this.state === 'play') this.all({k: 'who', names: this.names()}); }
+  /* 座位上是谁：真人写名字、编号、称号和在不在线，电脑为 null */
+  names() { return this.G.ps.map(p => { const m = this.men.find(m => m.seat === p.i); return m ? {name: m.name, u: m.uid, t: m.title, on: !!m.conn, auto: m.auto} : null; }); }
 
   /* ---------- 开局 ---------- */
   setSize(m, n) { if (m !== this.host || this.state !== 'lobby' || ![5, 8].includes(n) || this.men.length > n) return; this.size = n; this.lobby(); }
@@ -76,10 +80,15 @@ class Room {
   picked(i) { const D = this.D; if (i === D.lord || D.heroes.every((h, j) => h || !this.owner(j))) this.pickNext(); else { const m = this.owner(i); if (m) this.askPick(m); } }
 
   async play() {
-    this.state = 'play'; const D = this.D, G = this.G = new CD.Game({roles: D.roles, heroes: D.heroes, human: this.men.map(m => m.seat), hard: this.hard, why: true, rand}); this.logs = []; this.beat = CD.beat();
+    this.state = 'play'; this.quits = []; this.humans = this.men.filter(m => !m.twin).length; const D = this.D, G = this.G = new CD.Game({roles: D.roles, heroes: D.heroes, human: this.men.map(m => m.seat), hard: this.hard, why: true, rand}); this.logs = []; this.beat = CD.beat();
     G.io = {ask: (p, r) => this.ask(p, r), ev: e => this.ev(e), log: (s, c, l) => { this.logs.push(l); } /* 这里没有决策依据，那些只留在 G.logs 里 */};
     this.lobby(); for (const m of this.men) this.open(m); await G.run(); if (this.closed) return;
     this.G = null; this.state = 'lobby'; for (const m of this.men.slice()) { m.seat = -1; m.auto = false; if (!m.conn) { if (Date.now() - m.gone >= this.ms(STAY)) this.leave(m); else this.linger(m); } } if (!this.closed) this.lobby();
+  }
+  /* 记战绩。掉线满 10 秒、由电脑接着打的，只给参与的金币 */
+  book() {
+    const G = this.G, l = [...this.men, ...this.quits].filter(m => m.uid && !m.twin); if (!this.settle || !l.length) return null; const at = Date.now(), id = `g_${new Date(at + 288e5).toISOString().slice(0, 10).replace(/-/g, '')}_${randomBytes(6).toString('hex')}`;
+    try { return this.settle(l.map(m => ({uid: m.uid, rec: CD.CAREER.record(G, m.seat, {mode: 'online', humans: this.humans, at, id, away: !!m.left || !m.conn && at - m.gone >= this.ms(AWAY)})}))); } catch (e) { console.error(`[房间 ${this.code}] 战绩没存上`, e); return null; }
   }
   /* 把整局的当前样子发给一个人：开局时、断线回来时 */
   open(m) { const G = this.G; m.sent = {}; m.log = this.logs.length; this.send(m, {k: 'play', seat: m.seat, heroes: G.ps.map(p => p.h.id), names: this.names(), logs: this.logs.slice(-400), v: CD.diff(m.sent, CD.view(G, m.seat))}); const w = this.wait; if (w?.m === m) this.sendAsk(w); else if (w) this.send(m, {k: 'pend', on: true}); }
@@ -87,7 +96,7 @@ class Room {
   async ev(e) {
     if (this.closed) return; if (!this.live) await new Promise(r => { this.wake = r; }); if (this.closed) return;
     /* 打完了，把带决策依据的完整记录补发给大家。没打完绝不发：里面有别人的手牌和身份 */
-    if (e.t === 'over') { const l = this.G.logs.slice(-3000); for (const m of this.men) if (m.conn) { this.send(m, {k: 'book', l, tape: this.G.tape}); /* tape 是对局回顾用的流水账 */ m.log = this.logs.length; } }
+    if (e.t === 'over') { const l = this.G.logs.slice(-3000), got = this.book(); for (const m of this.men) if (m.conn) { this.send(m, {k: 'book', l, tape: this.G.tape, gain: m.twin ? null : got?.get(m.uid) || null}); /* tape 是对局回顾用的流水账 */ m.log = this.logs.length; } }
     const o = CD.pack(e); for (const m of this.men) if (m.conn) this.news(m, o);
     const G = this.G, P = CD.PACE; let ms = this.beat(e); if (e.t === 'turn') ms = P.mine; if (e.t === 'shut' && G.cur && this.owner(G.cur.i)) ms = Math.min(ms, 350); // 真人的牌打完马上能接着出
     if (e.t === 'mark') ms = e.over !== undefined ? P.over : e.p && !!e.p.link !== !!this.tied?.has(e.p) ? P.link : e.p && e.p.judge.length > (this.hung?.get(e.p) || 0) ? P.put : 0; this.hung = new Map(G.ps.map(p => [p, p.judge.length])); this.tied = new Set(G.ps.filter(p => p.link)); // 翻面、横置、放进判定区要等画面演完

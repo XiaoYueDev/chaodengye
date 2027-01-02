@@ -2,6 +2,7 @@
 # 在 Linux 服务器上安装《潮灯夜》联机服务。用 root 运行：bash install.sh 域名
 # 会做：把 Node 和游戏装进 /opt/chaodengye；建一个没有登录权限的用户来跑；开机自启；每 5 分钟查一次新版本；
 #       在 Caddy 里加一个新域名转给它。已有的 Caddy 配置只在末尾追加，先备份，校验不过就还原。
+#       账号和战绩存在 /var/lib/chaodengye，更新游戏时不动它
 # 卸载见 server/README.md
 set -euo pipefail
 main() { # 整个包成函数：用 curl | bash 运行时，等下载完整了才开始执行
@@ -32,6 +33,8 @@ Wants=network-online.target
 [Service]
 User=$ME
 Environment=PORT=$PORT HOST=127.0.0.1 NODE_ENV=production
+StateDirectory=chaodengye
+StateDirectoryMode=0700
 ExecStart=$DIR/node/bin/node $DIR/app/server/index.js
 Restart=always
 RestartSec=2

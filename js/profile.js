@@ -1,6 +1,6 @@
 /* 生涯主页和成就墙：点进来才取。只管画，数据和改动都由 k 给，单人版、联机版、看别人的主页共用。
    k：{data() 一份生涯数据（形状见 js/career.js）, mode: solo | online, own 是不是自己的, back() 回哪去, backT 返回键的字, ART, ic, mark, hero(id) 看角色牌,
-       me({nick, face}), wear(称号) 改完返回 Promise，出错就抛给玩家看的话, save 单人版的导出导入（见 ui.js）, line 名片下的小字, side 右上角附加的按钮} */
+       me({nick, face}), wear(称号) 改完返回 Promise，出错就抛给玩家看的话, save 单人版的导出导入（见 ui.js）, line 名片下的小字, side 右上角附加的按钮, acts {按钮的 data-a: 点了做什么}, mates(局号) 联机同桌还有谁, seat(编号) 看那个人的主页} */
 (function () {
 'use strict';
 const CD = window.CD, C = CD.CAREER, {HEROES, ROLES} = CD, $ = id => document.getElementById(id);
@@ -40,7 +40,7 @@ const REC = {streak: ['最长连胜', v => v + ' 连胜'], ko: ['单局最多击
 const WHY = {play: '打完一局', win: '获胜', loner: '独行者获胜', fine: '评分 8 分以上', first: '今日首胜'}; C.WHY = WHY;
 const side = r => r.side === 'draw' ? ['平', 'even'] : r.win ? ['胜', 'win'] : ['负', 'lose'];
 /* 一局的备注：达成了什么、破了什么纪录、是不是首胜。一行写得下几项写几项 */
-const note = r => [...(r.got || []).map(C.by).filter(Boolean).map(a => `达成「${a.n}」`), ...(r.news || []).filter(([k]) => REC[k]).map(([k, v]) => `新纪录：${REC[k][0]} ${REC[k][1](v)}`), ...(r.first ? ['今日首胜'] : []), ...(r.away ? ['掉线，电脑代打'] : [])].join('，');
+const note = r => [...(r.got || []).map(C.by).filter(Boolean).map(a => `达成「${a.n}」`), ...(r.news || []).filter(([k]) => REC[k]).map(([k, v]) => `新纪录：${REC[k][0]} ${REC[k][1](v)}`), ...(r.first ? ['今日首胜'] : []), ...(r.away ? ['掉线，电脑代打'] : [])].join('，') || (r.mode !== 'online' ? '' : r.humans < 2 ? '电脑局，金币减半' : `真人 ${r.humans}${r.n > r.humans ? `，电脑 ${r.n - r.humans}` : ''}`);
 const h2 = (t, x = '') => `<h2><i></i>${t}${x}</h2>`, thumb = (id, x = '') => `<img class="${x}" src="${k.ART.src('h-' + id)}" width="200" height="240" loading="lazy" decoding="async" alt="">`, face = id => `<span class="lf-face"${id ? ` style="--f:${CD.FAC[HEROES[id].fac]}"` : ''}>${id ? k.ART.face(id) : k.ic('ppl')}</span>`;
 const heroes = D => Object.entries(D.totals.heroes).filter(([id, h]) => HEROES[id] && h.g).map(([id, h]) => ({id, ...h})).sort((a, b) => b.g - a.g || b.w - a.w), myFace = D => D.me.face && HEROES[D.me.face] ? D.me.face : heroes(D)[0]?.id || '', nameOf = D => D.me.nick || (k.own ? '还没取名' : '无名街坊');
 let k = null, D = null, view = 'main', size = 8, full = false, tab = 'all', pick = '', sort = 'g', pop = null, from = null;
@@ -51,7 +51,7 @@ const top = (t, back, x = '') => `<header class="lf-top"><button class="lf-back"
 function main() {
   const t = D.totals, H = heroes(D), list = C.list(k.mode), got = list.filter(a => D.achv[a.id]), last = D.games.slice(-10).reverse(), lone = [8, 5].reduce((a, n) => a + (t.roles[n]?.loner?.[1] || 0), 0);
   const recs = [...Object.entries(REC).slice(0, 4).map(([id, [n, f]]) => [n, t.best[id] ? f(t.best[id]) : '—']), ['独行者胜场', lone + ' 场'], ['最快获胜', t.best.fast ? REC.fast[1](t.best.fast) : '—']];
-  return top(k.own ? '我的生涯' : '玩家主页', 'out', `<small class="lf-tag">${where()}</small><span class="lf-acts">${k.save ? '<button data-a="out">导出<i>存档</i></button><button data-a="in">导入<i>存档</i></button>' : ''}${k.side || ''}</span>`) +
+  return top(k.own ? k.mode === 'online' ? '联机生涯' : '我的生涯' : '玩家主页', 'out', `<small class="lf-tag">${where()}</small><span class="lf-acts">${k.save ? '<button data-a="out">导出<i>存档</i></button><button data-a="in">导入<i>存档</i></button>' : ''}${k.side || ''}</span>`) +
   `<section class="lf-card"><i style="background-image:url(${k.ART.src('bg')})"></i><div class="lf-who">${k.own ? `<button data-a="me" aria-label="改名字和头像">${face(myFace(D))}<em>${k.ic('edit')}</em></button>` : face(myFace(D))}<div><b class="${D.me.nick ? [...D.me.nick].length > 7 ? 'long' : '' : 'no'}">${esc(nameOf(D))}${k.no ? `<small>#${k.no}</small>` : ''}</b>${D.title ? `<span class="lf-title">${esc(D.title)}</span>` : k.own ? '<button class="lf-title none" data-go="wall">还没佩戴称号</button>' : ''}<small>${under()}</small></div></div>
     <dl><div><dd>${num(t.n)}</dd><dt>总场次</dt></div><div><dd>${pct(t.w, t.n)}</dd><dt>胜率</dt></div><div><dd class="g">${t.streak}</dd><dt>当前连胜</dt></div><div><dd class="c">${num(D.wallet.coins)}</dd><dt>金币</dt></div></dl></section>
   <div class="lf-grid"><div class="lf-col"><section class="o1">${h2('身份战绩', `<span class="lf-seg" role="group" aria-label="几人局">${[8, 5].map(n => `<button data-n="${n}" aria-pressed="${n === size}">${n === 8 ? '八' : '五'}人局</button>`).join('')}</span>`)}${k.mode === 'online' && t.ai ? `<p class="lf-sub">联机数据，含电脑局 ${num(t.ai)} 场</p>` : ''}${ORDER.map(r => { const [g, w] = t.roles[size]?.[r] || [0, 0]; return `<div class="lf-role" data-r="${r}">${k.mark(r)}<span>${ROLES[r].n}</span>${bar(g ? w / g : 0)}<em>${g} 场，<b>${pct(w, g)}</b></em></div>`; }).join('')}</section>
@@ -96,8 +96,10 @@ const fact = l => `<div class="lf-facts">${l.filter(Boolean).map(([n, v, c = '']
 function gamePop(r) {
   const s = r.st, [w, c] = side(r), h = HEROES[r.hero], got = (r.got || []).map(C.by).filter(Boolean), news = (r.news || []).filter(([x]) => REC[x]);
   open(`<div class="lf-dh">${h ? thumb(r.hero, 'pic') : ''}<div><h3>${h?.n || '离场角色'}<b class="${c}">${w}</b></h3><small>${k.mark(r.role)}${ROLES[r.role].n}，${r.n === 8 ? '八' : '五'}人局，打了 ${r.rounds} 轮</small><small>${when(r.at, true)}${r.mode === 'online' ? `，${r.humans} 名真人` : r.hard ? '，困难电脑' : ''}${r.alive ? '' : '，中途出局'}${r.away ? '，掉线后电脑代打' : ''}</small></div></div>
-    ${fact([['评分', s.score.toFixed(1), 'c'], ['伤害', s.hit], ['击倒', s.ko + s.slip], ['救回同伴', s.save], ['给同伴回血', s.heal], ['拿走或弃掉对手的牌', s.ctrl], ['扛下伤害', s.tank], r.coins !== undefined && ['金币', '+' + r.coins, 'c']])}${Object.keys(r.sk || {}).length ? `<p class="lf-sk">${Object.entries(r.sk).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, x]) => `<span>${esc(n)}<b>${x} 次</b></span>`).join('')}</p>` : ''}${news.length ? `<p class="lf-new">${k.ic('mark')}${news.map(([x, v]) => `新纪录：${REC[x][0]} ${REC[x][1](v)}`).join('，')}</p>` : ''}${badges(got)}`, 'game');
+    ${fact([['评分', s.score.toFixed(1), 'c'], ['伤害', s.hit], ['击倒', s.ko + s.slip], ['救回同伴', s.save], ['给同伴回血', s.heal], ['拿走或弃掉对手的牌', s.ctrl], ['扛下伤害', s.tank], r.coins !== undefined && ['金币', '+' + r.coins, 'c']])}${Object.keys(r.sk || {}).length ? `<p class="lf-sk">${Object.entries(r.sk).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, x]) => `<span>${esc(n)}<b>${x} 次</b></span>`).join('')}</p>` : ''}${news.length ? `<p class="lf-new">${k.ic('mark')}${news.map(([x, v]) => `新纪录：${REC[x][0]} ${REC[x][1](v)}`).join('，')}</p>` : ''}${badges(got)}<div class="lf-mates"></div>`, 'game'); if (r.mode === 'online' && k.mates) mates(r.id, pop);
 }
+/* 联机：这局同桌的其他玩家，点一下看主页 */
+async function mates(id, p) { let l; try { l = await k.mates(id); } catch { return; } const b = p.querySelector('.lf-mates'); if (!l.length || p !== pop) return; b.innerHTML = `<h4>同桌的玩家</h4><div class="lf-recent">${l.map(x => `<button data-no="${x.no}">${face(HEROES[x.hero] ? x.hero : '')}<span><b>${esc(x.nick || '无名街坊')}</b><small>${ROLES[x.role].n}${x.title ? `，${esc(x.title)}` : ''}</small></span></button>`).join('')}</div>`; for (const e of b.querySelectorAll('button')) e.onclick = () => k.seat(+e.dataset.no); }
 function heroPop(id) {
   const h = D.totals.heroes[id] || {g: 0, w: 0, s: 0}, H = HEROES[id], l = mine(id);
   open(`<div class="lf-dh">${thumb(id, 'pic')}<div><h3>${H.n}</h3><small>${H.title}，${H.fac}</small>${k.hero ? `<button class="lf-link" data-full="${id}">看角色牌</button>` : ''}</div></div>${fact([['场次', h.g], ['获胜', h.w], ['胜率', pct(h.w, h.g), 'c'], ['平均评分', h.g ? (h.s / h.g).toFixed(1) : '—']])}<h4>${H.n}的成就 ${l.filter(a => D.achv[a.id]).length} / ${l.length}</h4>${badges(l)}`, 'hero');
@@ -138,12 +140,12 @@ const goTo = v => { if (v === 'out') { stop(); k.back(); return; } view = v; if 
 function wire(b) {
   const on = (s, f) => { for (const e of b.querySelectorAll(`[data-${s}]`)) e.onclick = () => f(e.dataset[s], e); };
   on('go', goTo); on('n', v => { size = +v; draw(); }); on('sort', v => { sort = v; draw(); }); on('t', v => { tab = v; draw(); }); on('hero', heroPop); on('g', v => gamePop(D.games.slice(-10).reverse()[v])); on('full', id => { const x = k.hero; shut(); x(id); });
-  on('a', v => ({me: mePop, out: outPop, in: inPop, more: () => { full = true; draw(); }})[v]?.()); on('w', v => act(null, () => k.wear(v === D.title ? '' : v)));
+  on('a', v => ({me: mePop, out: outPop, in: inPop, more: () => { full = true; draw(); }, ...k.acts})[v]?.()); on('w', v => act(null, () => k.wear(v === D.title ? '' : v)));
   on('c', id => { if (view !== 'wall') { view = 'wall'; pick = id; tab = 'all'; draw(false); } else { pick = id; const inPopup = !!pop; draw(); if (!inPopup && !phone()) return; } if (phone() || !$('life').querySelector('.lf-det')) open(detail(C.by(id)), 'det'); });
 }
 const esc1 = e => { if (e.key !== 'Escape' || $('life').hidden || !$('modal').hidden) return; if (pop) shut(); else goTo(view === 'main' ? 'out' : 'main'); };
 function stop() { shut(); document.removeEventListener('keydown', esc1); $('life').innerHTML = ''; }
 /* 结算页上的收获：这局得的金币、破的纪录、新成就。b 是 CD.CAREER.add 的返回 */
 const gain = b => `<div class="rc-gain"><span class="c">${COIN}<b>+${b.coins}</b><small>${b.lines.map(([w, n]) => `${WHY[w]} ${n}`).join('，')}</small></span>${b.news.filter(([x]) => REC[x]).map(([x, v]) => `<span>新纪录<b>${REC[x][0]} ${REC[x][1](v)}</b></span>`).join('')}${b.got.map(C.by).filter(Boolean).map(a => `<span class="a"><i>${icon(a)}</i><b>${a.n}</b><small>${a.title ? `称号「${a.title}」，` : ''}+${a.coin} 金币</small></span>`).join('')}</div>`;
-CD.LIFE = {gain, COIN, icon, badge, note, REC, open(x) { k = x; view = x.view || 'main'; full = false; tab = 'all'; pick = ''; size = [8, 5].map(n => [n, Object.values(x.data().totals.roles[n] || {}).reduce((a, r) => a + r[0], 0)]).sort((a, b) => b[1] - a[1])[0][0]; document.removeEventListener('keydown', esc1); document.addEventListener('keydown', esc1); draw(false); }, redraw: () => { if (k && !$('life').hidden) draw(); }, stop};
+CD.LIFE = {gain, COIN, icon, badge, note, REC, open(x) { k = x; view = x.view || 'main'; full = false; tab = 'all'; pick = ''; size = [8, 5].map(n => [n, Object.values(x.data().totals.roles[n] || {}).reduce((a, r) => a + r[0], 0)]).sort((a, b) => b[1] - a[1])[0][0]; document.removeEventListener('keydown', esc1); document.addEventListener('keydown', esc1); draw(false); }, pop: open, shut, bare(x) { k = x; $('life').innerHTML = ''; $('life').dataset.view = ''; }, redraw: () => { if (k && !$('life').hidden) draw(); }, stop};
 })();
