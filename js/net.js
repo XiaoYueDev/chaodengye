@@ -25,7 +25,7 @@ function view(G, i) {
   const all = !!G.over;
   return {g: {round: G.round, turnNo: G.turnNo, ph: G.ph || '', cur: G.cur ? G.cur.i : null, deck: G.deck.length, over: G.over},
     /* 弃牌堆谁都能看；移出游戏的牌里，背面朝上的写成 [编号, 扣下它的人]，别人收到的编号是 -1 */
-    pile: {disc: G.disc.map(c => c.id), out: G.out.map(c => { const q = G.dark.get(c); return q ? [q.i === i || all ? c.id : -1, q.i] : c.id; })},
+    pile: {disc: G.disc.map(c => c.id), out: G.out.map(c => { const q = G.darkBy(c); return q ? [q.i === i || all ? c.id : -1, q.i] : c.id; })},
     ps: G.ps.map(p => { const own = p.i === i, dark = !!p.veil && !own && !all; // 隐匿的角色：别人只知道是蒙面人，真身和体力都不发
       return {role: own || p.shown || all ? p.role : null, shown: p.shown, h: p.h.id, veil: !p.veil ? null : dark ? 'veil' : p.veil.id, hp: dark ? 1 : p.hp, max: dark ? 1 : p.max, shield: p.shield, hand: own ? p.hand.map(c => c.id) : p.hand.length,
         eq: Object.fromEntries(Object.entries(p.eq).map(([k, c]) => [k, c && c.id])), ban: p.ban, judge: p.judge.map(j => ({c: j.c.id, k: j.k})), link: p.link, alive: p.alive, stun: p.stun, via: p.via ? p.via.i : null,
@@ -51,13 +51,13 @@ const made = {}, skill = s => typeof s === 'string' ? SKILL[s] : made[s.join()] 
 const hero = id => id === 'veil' ? CD.VEIL : CD.HEROES[id];
 /* 一局的“影子”：样子和 CD.Game 一样，界面照常问它距离、能不能用牌，但它自己不会往下走 */
 function board(heroes) {
-  const G = Object.create(CD.Game.prototype); Object.assign(G, {R: Math.random, io: {}, deck: {length: 0}, disc: [], out: [], dark: new Map(), logs: [], round: 0, turnNo: 0, over: null, cur: null, ph: '', sus: heroes.map(() => 0)});
+  const G = Object.create(CD.Game.prototype); Object.assign(G, {R: Math.random, io: {}, deck: {length: 0}, disc: [], out: [], dark: [], logs: [], round: 0, turnNo: 0, over: null, cur: null, ph: '', sus: heroes.map(() => 0)});
   G.ps = heroes.map((id, i) => { const h = hero(id); return {i, h, veil: null, n: h.n, sex: h.sex, role: null, shown: false, hp: h.hp, max: h.max || h.hp, shield: 0, hand: [], eq: {w: null, a: null, p: null, m: null}, ban: {}, judge: [], link: false, alive: true, stun: false, sk: h.skills.slice(), v: {}, r: {}, t: {}, m: {}, dealt: 0, kills: 0}; });
   return G;
 }
 function patch(G, d) {
   if (d.g) { const {cur, deck, ...g} = d.g; Object.assign(G, g); G.cur = cur === null ? null : G.ps[cur]; G.deck = {length: deck}; }
-  if (d.pile) { G.disc = d.pile.disc.map(card); G.dark = new Map(); G.out = d.pile.out.map(x => { if (!Array.isArray(x)) return card(x); const c = card(x[0]); G.dark.set(c, G.ps[x[1]]); return c; }); }
+  if (d.pile) { G.disc = d.pile.disc.map(card); G.dark = []; G.out = d.pile.out.map(x => { if (!Array.isArray(x)) return card(x); const c = card(x[0]); G.dark.push([c, G.ps[x[1]]]); return c; }); }
   for (const i in d.ps || {}) { const {hand, eq, judge, sk, v, r, t, m, h, veil, via, ...x} = d.ps[i], p = Object.assign(G.ps[i], x); p.h = hero(h); p.n = p.h.n; p.sex = p.h.sex; p.veil = veil && hero(veil); p.via = via === null ? null : G.ps[via];
     p.hand = Array.isArray(hand) ? hand.map(card) : Array.from({length: hand}, () => card(-1)); for (const k in eq) p.eq[k] = eq[k] === null ? null : card(eq[k]);
     p.judge = judge.map(j => ({c: card(j.c), k: j.k})); p.sk = sk.map(skill); for (const [k, b] of Object.entries({v, r, t, m})) p[k] = unpack(b, G); }

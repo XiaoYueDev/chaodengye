@@ -160,7 +160,7 @@ class Game {
   /* o: {roles:[...], heroes:[id...], seed, rand:自带的随机函数（联机用，猜不出种子）, human:座位、一组座位或 -1, scout:false 为不发「明察」, hard:true 为电脑用困难打法（js/think.js）, why:true 为在记录里写下电脑的决策依据（js/why.js）, io:{ask,ev}} */
   constructor(o) {
     this.R = o.rand || rng(o.seed ?? (Math.random() * 1e9)); const men = [].concat(o.human); this.io = o.io || {};
-    this.deck = this.shuffle(CD.makeDeck()); this.disc = []; this.out = []; /* 移出游戏的牌，不会再洗回来 */ this.dark = new Map(); /* 其中背面朝上的：牌 → 扣下它的人，只有这人看得到 */ this.round = 0; this.turnNo = 0; this.over = null; this.cur = null; this.hard = !!o.hard;
+    this.deck = this.shuffle(CD.makeDeck()); this.disc = []; this.out = []; /* 移出游戏的牌，不会再洗回来 */ this.dark = []; /* 其中背面朝上的：[牌, 扣下它的人]，只有这人看得到 */ this.round = 0; this.turnNo = 0; this.over = null; this.cur = null; this.hard = !!o.hard;
     this.logs = []; this.tape = []; this.step = 0; this.notes = !!o.why; this.noteN = 0; this.trace = null;
     this.ps = o.heroes.map((id, i) => {
       const real = CD.HEROES[id], veil = real.skills.some(s => s.tag === '隐匿技') ? real : null, h = veil ? VEIL : real, lord = o.roles[i] === 'keeper', plus = lord ? 1 : 0;
@@ -270,7 +270,8 @@ class Game {
   /* 虚拟牌：放进判定区时造一张，进弃牌堆时直接消失 */
   ghost(k) { this.ghostN = (this.ghostN || 0) + 1; return CD.ghost(CD.GHOST + this.ghostN * 3 + LATE.indexOf(k)); }
   /* 移出游戏。背面朝上移出的，by 写当初扣下它的人 */
-  away(c, by) { this.out.push(c); if (by) this.dark.set(c, by); }
+  away(c, by) { this.out.push(c); if (by) this.dark.push([c, by]); }
+  darkBy(c) { return this.dark.find(x => x[0] === c)?.[1]; }
   bin(...cs) { this.disc.push(...cs.filter(c => !c.ghost)); }
 
   /* ---------- 位置 ---------- */
