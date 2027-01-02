@@ -101,12 +101,14 @@ python3 -m http.server 8000
 
 ```sh
 node test/rules.js        # 逐条核对规则和技能
+node test/career.js       # 生涯：战绩、金币、成就、称号和存档的每条规则，再用电脑对局核对
 node test/llm.js          # 大模型操纵座位：地址、报错、问答核对、不偷看，用假接口，不联网
 node test/judge.js        # 决策模型操纵座位：请求格式、整局打完、不偷看，用假接口，不联网
 node test/llm-ui.js       # 大模型的设置界面、交出和收回座位、接口出错时的提示，需要 playwright
 node test/chain.js         # 结算链：踩中“弹”这类先于目标发动的技能单独写一行，结果不丢，需要 playwright
 node test/touch.js        # 说明气泡的点按、长按和悬停，需要 playwright
 node test/tag.js          # 攻击掌灯人后自动标“熄”，和它的开关，需要 playwright
+node test/life.js         # 生涯页：记战绩、报收获、改名、称号、导出导入和恢复，七种屏幕上字不出格，需要 playwright
 node test/pile.js         # 弃牌堆：张数、分类、先后次序、跟着更新，顶栏不挤，需要 playwright
 node test/grand.js        # 限定技、觉醒技、使命技的全屏特效：字有没有出界、能不能点掉，需要 playwright
 node test/sword.js        # 「至尊」的红线和飞剑：次序、命中、闪开、收场，对局有没有变慢，需要 playwright
@@ -154,6 +156,8 @@ flowchart LR
 | `server/` | 联机服务，规则在服务器上跑。在 `online` 分支，见[说明](https://github.com/XiaoYueDev/chaodengye/blob/online/server/README.md) |
 | `js/world.js` | 世界观、地图和每名角色的来历 |
 | `js/show.js` | 人物展览：每句歌词的时间、展示谁。还没做进游戏的人也写在这里，显示“待加入游戏” |
+| `js/career.js` | 生涯：每局一条战绩，累计、金币、成就、称号和存档都从它算；评分的分值也在这里。不碰界面，单人版存在浏览器里 |
+| `js/profile.js` | 生涯主页、成就墙、结算页上的收获，点进去才下载。只管画，数据由 `js/ui.js` 给 |
 | `js/recap.js` | 对局回顾：打完后算评分、挑出全场高光、把记录剪成镜头，再给出自己的评分和全员数据。数据来自引擎的 `film`（流水账） |
 | `js/art.js`、`js/assets.js`、`art/` | 取图、裁切和图片。`assets.js` 由脚本生成，不要手改 |
 | `js/audio.js`、`js/sounds.js` | 播放、混音，以及每种音效的合成配方，以及对局里哪件事放哪声。`music/table.mp3` 是牌和操作的音效合集，没取到时用合成的；角色招牌声全是合成的。`music/fx.mp3` 是九名角色台面特效里道具的声音 |
