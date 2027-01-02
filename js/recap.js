@@ -64,7 +64,7 @@ function line(R, i) {
 const BAR = 2.4, OPEN = 2 * BAR, CUT = 4 * BAR; // 结算曲每分钟 100 拍，一小节 2.4 秒。成品开头就是第一句的起拍，前奏已经剪掉。伤害数字落在小节里最重的 0.6 秒，掉血落在 1.8 秒
 const SONG = 'dawn', LRC = [[.39, '巷尾的门板　一块块卸下'], [5.03, '粥锅冒着白烟　等人回家'], [9.83, '堤上的湿脚印　慢慢晒成沙'], [14.31, '昨夜那些灯火　谁都不提它'], [19.2, ''], [29.03, '渔船一条一条　靠回码头下'], [33.51, '铜锣挂回墙上　安安静静挂'], [38.07, '红风筝飞过屋檐　线还在手里拉'], [43.11, '窗台上的盐花　亮得像朝霞'], [48.4, '']];
 let off = null;
-/* k：G、me、ART、SND、ROLES、ic、mark、hd，btns 是评分页底下的按钮 [[id, 字, 点了做什么, 是不是主按钮]]，id 空着就原样放进去。联机时还有 man（座位上是哪个玩家，已转义）和 drawn（换了一页） */
+/* k：G、me、ART、SND、ROLES、ic、mark、hd，gain 是这局的收获（金币、纪录、成就，js/profile.js 拼好），btns 是评分页底下的按钮 [[id, 字, 点了做什么, 是不是主按钮]]，id 空着就原样放进去。联机时还有 man（座位上是哪个玩家，已转义）和 drawn（换了一页） */
 function play(box, k) {
   if (off) off(); const {G, me, ART, SND, ROLES, ic, mark, hd} = k, P = G.ps, name = p => hd(p).n, id = p => hd(p).id, R = tally(G), even = G.over.side === 'draw', won = p => !even && G.won(p), SIDE = {keeper: '掌灯人一方', snuff: '熄灯客', loner: '独行者'}[G.over.side];
   let top = null, film = []; for (const m of R.H) { film = reel(G, m, name); if (film.length) { top = m; break; } }
@@ -87,7 +87,7 @@ function play(box, k) {
   const CAT = [['hit', '伤害', 'sword', '', s => s.hit + ' 点'], ['ko', '击倒', 'out', '', s => s.ko + ' 人'], ['save', '救人', 'hp', 'h', s => s.save || !s.heal ? s.save + ' 次' : `回 ${s.heal} 点`], ['tank', '扛伤', 'shield', 't', s => s.tank + ' 点'], ['ctrl', '搅局', 'hand', 'c', s => s.ctrl + ' 张']];
   const S = R.S, MAX = Math.max(1, ...S.flatMap(s => Object.values(s.cat))), rank = (s, f) => 1 + S.filter(q => f(q) > f(s)).length, row = x => `<div class="rc-row">${x}${k.btns.map(([i, n, , ok]) => i ? `<button id="${i}"${ok ? ' class="ok"' : ''}>${n}</button>` : n).join('')}</div>`, tone = even ? '平局' : won(me) ? '你赢了' : '你输了';
   const own = () => { const s = S[me.i]; return `<section class="rc-pg an-up"><div class="rc-por">${full(me)}<div>${mark(me.role)}<p><b>${name(me)}</b><br><span>${ROLES[me.role].n} · ${tone}，打了 ${G.round} 轮</span></p></div></div><div class="rc-inf">
-    <div class="rc-top"><b class="rc-big" aria-label="评分 ${s.score}">${s.score.toFixed(1)}</b><div><div class="rc-lan">${[0, 1, 2, 3, 4].map(i => lamp(Math.max(0, Math.min(1, s.score / 2 - i)), i)).join('')}</div><span class="rc-sub">评分，全桌第 ${rank(s, q => q.score)}</span></div><p>${line(R, me.i)}</p></div>
+    <div class="rc-top"><b class="rc-big" aria-label="评分 ${s.score}">${s.score.toFixed(1)}</b><div><div class="rc-lan">${[0, 1, 2, 3, 4].map(i => lamp(Math.max(0, Math.min(1, s.score / 2 - i)), i)).join('')}</div><span class="rc-sub">评分，全桌第 ${rank(s, q => q.score)}</span></div><p>${line(R, me.i)}</p></div>${k.gain || ''}
     <div class="rc-cats">${CAT.map(([c, n, i, cl, f], j) => { const v = s.cat[c], av = S.reduce((a, q) => a + q.cat[c], 0) / S.length, r = rank(s, q => q.cat[c]); return `<div><b>${ic(i)}${n}</b><div class="rc-br ${cl}"><i style="width:${v / MAX * 100}%;--w:${(.6 + j * .3).toFixed(1)}s"></i><s style="left:${av / MAX * 100}%"></s></div><em>${f(s)}${v ? r === 1 ? '，<u>全桌第 1</u>' : `，第 ${r}` : ''}</em></div>`; }).join('')}</div>
     ${mine.length ? `<h3>你的高光<span class="rc-sub">点一下看回放；条上的竖线是全桌平均</span></h3><div class="rc-mo">${mine.map((x, i) => { const s = x.l.find(s => s.c) || x.l.find(s => s.sk); return `<button data-mo="${i}"><span class="rc-k">${s?.c ? ART.icon(s.c.k) : ic('skill')}</span><span><b>${x.b}</b><i class="rc-go"></i> 第 ${x.m.rd} 轮</span></button>`; }).join('')}</div>` : '<p class="rc-sub">条上的竖线是全桌平均。</p>'}
     ${row('<button data-pg="all">全员数据</button>')}</div></section>`; };
