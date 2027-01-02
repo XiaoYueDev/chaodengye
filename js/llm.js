@@ -9,15 +9,23 @@ const cfg = {list: [], wait: 60};
 
 /* ---------- 接口 ---------- */
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
-/* 玩家填的地址 → 真正要请求的地址。填到 /v1 就行，写全了也认。看不懂就返回空 */
-function endpoint(s) {
+/* 决策模型（jev 这类）：不会对话，只从给定的选项里挑，回每个选项的把握。看模型名或地址认出来 */
+const JUDGE = /(^|[\/~_\-\s])(open)?jev(?![a-z])|decision|decider/i;
+/* 玩家填的地址 → 真正要请求的地址。填到 /v1 就行，写全了也认。看不懂就返回空。
+   judge：决策模型的两种写法，map 是 TypeSafe 的 /systemone（OpenRouter 也用它），list 是 OpenAI 的 /decisions；alt：找不到时换的地址 */
+function endpoint(s, model = '') {
   s = String(s || '').trim(); if (!s) return null; if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = (/^(localhost|127\.|\[::1\])/.test(s) ? 'http://' : 'https://') + s;
   let u; try { u = new URL(s); } catch (e) { return null; } if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
-  let p = u.pathname.replace(/\/+$/, ''); const claude = u.hostname === 'api.anthropic.com' && !/\/chat\/completions$/.test(p) || /\/messages$/.test(p);
-  if (!/\/(chat\/completions|messages)$/.test(p)) p = (p || '/v1') + (claude ? '/messages' : '/chat/completions'); u.pathname = p; u.hash = '';
-  return {url: u.href, claude, local: LOCAL.test(u.hostname), plain: u.protocol === 'http:'};
+  let p = u.pathname.replace(/\/+$/, ''); const at = {local: LOCAL.test(u.hostname), plain: u.protocol === 'http:'}; u.hash = '';
+  const own = /\/(systemone|decisions)$/.test(p), router = /(^|\.)openrouter\.ai$/.test(u.hostname); if (own || /(^|\.)typesafe\.ai$/.test(u.hostname) || JUDGE.test(model)) {
+    if (!own) p = router ? '/api/alpha/decisions' : (p.replace(/\/(chat\/completions|messages)$/, '') || '/v1') + '/systemone'; u.pathname = p;
+    return {url: u.href, ...at, judge: router || /systemone$/.test(p) ? 'map' : 'list', alt: router && !own ? u.origin + '/api/v1/decisions' : ''};
+  }
+  const claude = u.hostname === 'api.anthropic.com' && !/\/chat\/completions$/.test(p) || /\/messages$/.test(p);
+  if (!/\/(chat\/completions|messages)$/.test(p)) p = (p || '/v1') + (claude ? '/messages' : '/chat/completions'); u.pathname = p;
+  return {url: u.href, claude, ...at};
 }
-const ready = c => !!(c && endpoint(c.url) && c.model.trim());
+const ready = c => !!(c && endpoint(c.url, c.model) && c.model.trim());
 /* k：出错的种类。界面按它写提示，stop 为真的不用再试，改设置才有用 */
 class Fail extends Error { constructor(k, msg, stop = false) { super(msg); this.k = k; this.stop = stop; } }
 const clean = s => { s = String(s ?? ''); for (const c of cfg.list) if (c.key) s = s.split(c.key).join('***'); return s.replace(/\b(sk|key)-[\w*-]{6,}/gi, '***').replace(/[<>&"`\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim(); };
@@ -28,7 +36,7 @@ async function why(e, sig) {
   if (root.navigator && root.navigator.onLine === false) return new Fail('net', '现在没有联网。');
   let up = false; try { await root.fetch(new URL(e.url).origin + '/', {mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: sig}); up = true; } catch (x) { /* 连不上 */ }
   if (sig?.aborted) return null;
-  return up ? new Fail('cors', '这个地址有应答，但不允许网页直接调用（跨域限制）。换一家支持浏览器直连的接口，或用自己的中转地址。', true) : new Fail('net', e.local ? '连不上本机的接口。看看程序开了没有、端口对不对，并允许这个网页访问。' : '连不上这个地址。检查有没有写错，或换个网络。');
+  return up ? new Fail('cors', `这个地址有应答，但不允许网页直接调用（跨域限制）。${/typesafe\.ai\//.test(e.url) ? '可以改用 OpenRouter：地址填 https://openrouter.ai/api/v1，模型名填 typesafe/jev-1.13，Key 也换成它家的；' : '换一家支持浏览器直连的接口，'}或用自己的中转地址。`, true) : new Fail('net', e.local ? '连不上本机的接口。看看程序开了没有、端口对不对，并允许这个网页访问。' : '连不上这个地址。检查有没有写错，或换个网络。');
 }
 const REASON = {400: '接口不接受这次请求，多半是模型名不对', 401: 'key 不对，或已经失效', 402: '额度不够了', 403: '这个 key 没有权限', 404: '找不到，地址或模型名写错了', 429: '请求太多，或额度用完了'};
 /* ---------- 思考强度 ---------- */
@@ -44,14 +52,16 @@ function ways(m, e) {
 }
 /* 试出来能用的写法记在模型上（m.way），改了地址、模型名或强度就重新试 */
 const sign = m => [m.url.trim(), m.model.trim(), level(m)].join(' '), way = m => m.way?.for === sign(m) ? m.way : m.way = {for: sign(m), i: 0, text: 0};
-/* 用模型 m 发一次请求，返回 {out 它写的字, think 有没有思考, ms 用时}。msgs 第一条是 system */
-async function send(m, msgs, sig) {
-  const e = endpoint(m.url); if (!e) throw new Fail('url', '接口地址看不懂，应该像 https://…/v1 这样。', true); if (!m.model.trim()) throw new Fail('model', '还没填模型名。', true);
+/* 发请求之前的检查和请求头 */
+function dial(m) {
+  const e = endpoint(m.url, m.model); if (!e) throw new Fail('url', '接口地址看不懂，应该像 https://…/v1 这样。', true); if (!m.model.trim()) throw new Fail('model', '还没填模型名。', true);
   if (e.plain && !e.local && root.location?.protocol === 'https:') throw new Fail('mixed', '这个网页是 https 的，浏览器不让它请求 http 地址。请换成 https 地址。', true);
   const key = m.key.trim(), head = {'content-type': 'application/json'}; if (/[^\x21-\x7e]/.test(key)) throw new Fail('key', 'key 里有空格或中文，重新复制一遍。', true);
   if (e.claude) { head['anthropic-version'] = '2023-06-01'; head['anthropic-dangerous-direct-browser-access'] = 'true'; if (key) head['x-api-key'] = key; } else if (key) head.authorization = 'Bearer ' + key;
-  const W = way(m), L = ways(m, e), t0 = Date.now(), name = m.model.trim(), make = () => { const {last, ...x} = L[Math.min(W.i, L.length - 1)]; /* 规则和技能说明放在最前面且不变，接口有缓存的话，第二次起就快了 */
-    return e.claude ? {model: name, max_tokens: level(m) === 'off' ? 4096 : 8192, system: [{type: 'text', text: msgs[0].content, cache_control: {type: 'ephemeral'}}], messages: msgs.slice(1), ...x} : {model: name, messages: msgs, stream: false, ...(W.text ? {} : {response_format: {type: 'json_object'}}), ...x}; };
+  return {e, head};
+}
+/* 发出去，等回答。忙就等一会儿再试；make 写请求正文；other 收到拒绝时看能不能换个写法，能就返回真；done 读回答 */
+async function post({e, head}, make, other, done, sig) {
   const ctl = new AbortController(), stop = () => ctl.abort(); let late = false; const t = setTimeout(() => { late = true; stop(); }, cfg.wait * 1000); if (sig?.aborted) stop(); sig?.addEventListener('abort', stop, {once: true});
   const cut = () => late ? new Fail('slow', `等了 ${cfg.wait} 秒还没有回答。`) : new Fail('stop', '已取消');
   try {
@@ -61,15 +71,40 @@ async function send(m, msgs, sig) {
       let j = null; try { j = JSON.parse(txt); } catch (x) { /* 不是 JSON */ }
       if (!res.ok) {
         if ((res.status === 429 || res.status >= 500) && go < 2) { const w = Number(res.headers.get('retry-after')); try { await sleep(Math.min(10, w > 0 ? w : 1.5 * (go + 1)) * 1000, ctl.signal); } catch (x) { throw cut(); } continue; }
-        const raw = String(j?.error?.message || txt || ''); if ([400, 422].includes(res.status) && !ctl.signal.aborted) { if (!e.claude && !W.text && /response_format|json_object|json_schema/i.test(raw)) { W.text = 1; go = -1; continue; } if (W.i < L.length - 1) { W.i++; go = -1; continue; } if (!e.claude && !W.text) { W.text = 1; go = -1; continue; } W.i = W.text = 0; }
-        const t = clean(j?.error?.message || (typeof j?.error === 'string' ? j.error : '') || j?.message).slice(0, 120); throw new Fail('http', `${REASON[res.status] || (res.status >= 500 ? '对方的服务出错了' : '接口拒绝了请求')}（${res.status}）。${t ? '对方说：' + t : ''}`, [401, 402, 403, 404].includes(res.status));
+        if (!ctl.signal.aborted && other(res.status, String(j?.error?.message || txt || ''))) { go = -1; continue; }
+        const d = j?.detail, t = clean(j?.error?.message || (typeof j?.error === 'string' ? j.error : '') || j?.message || d?.message || d?.[0]?.msg || (typeof d === 'string' ? d : '')).slice(0, 120); throw new Fail('http', `${REASON[res.status] || (res.status >= 500 ? '对方的服务出错了' : '接口拒绝了请求')}（${res.status}）。${t ? '对方说：' + t : ''}`, [401, 402, 403, 404].includes(res.status));
       }
-      const c = e.claude ? j?.content?.filter?.(x => x.type === 'text').map(x => x.text).join('') : j?.choices?.[0]?.message?.content, out = Array.isArray(c) ? c.map(x => x?.text || '').join('') : c;
-      if (!j || typeof out !== 'string') throw new Fail('shape', '对方的回答不是对话接口的格式，地址可能写错了。', !j); if (!out.trim()) throw new Fail('empty', '模型回了空内容。');
-      const g = j.choices?.[0]?.message, think = !!(e.claude ? j.content.some(x => /thinking/.test(x.type)) : g?.reasoning_content || g?.reasoning || j.usage?.completion_tokens_details?.reasoning_tokens || /<think>\s*\S/.test(out)), low = !!L[W.i]?.last; if (think && level(m) === 'off' && !low && W.i < L.length - 2) W.i++; /* 没关掉，下一次换个写法 */
-      return {out, think, low, ms: Date.now() - t0};
+      return done(j);
     }
   } finally { clearTimeout(t); sig?.removeEventListener('abort', stop); }
+}
+/* 让对话模型 m 回答一次，返回 {out 它写的字, think 有没有思考, ms 用时}。msgs 第一条是 system */
+async function send(m, msgs, sig) {
+  const D = dial(m), {e} = D, W = way(m), L = ways(m, e), t0 = Date.now(), name = m.model.trim();
+  return post(D, () => { const {last, ...x} = L[Math.min(W.i, L.length - 1)]; /* 规则和技能说明放在最前面且不变，接口有缓存的话，第二次起就快了 */
+    return e.claude ? {model: name, max_tokens: level(m) === 'off' ? 4096 : 8192, system: [{type: 'text', text: msgs[0].content, cache_control: {type: 'ephemeral'}}], messages: msgs.slice(1), ...x} : {model: name, messages: msgs, stream: false, ...(W.text ? {} : {response_format: {type: 'json_object'}}), ...x}; },
+  (code, raw) => { if (code !== 400 && code !== 422) return false; if (!e.claude && !W.text && /response_format|json_object|json_schema/i.test(raw)) return W.text = 1; if (W.i < L.length - 1) return ++W.i; if (!e.claude && !W.text) return W.text = 1; W.i = W.text = 0; return false; },
+  j => {
+    const c = e.claude ? j?.content?.filter?.(x => x.type === 'text').map(x => x.text).join('') : j?.choices?.[0]?.message?.content, out = Array.isArray(c) ? c.map(x => x?.text || '').join('') : c;
+    if (!j || typeof out !== 'string') throw new Fail('shape', '对方的回答不是对话接口的格式，地址可能写错了。', !j); if (!out.trim()) throw new Fail('empty', '模型回了空内容。');
+    const g = j.choices?.[0]?.message, think = !!(e.claude ? j.content.some(x => /thinking/.test(x.type)) : g?.reasoning_content || g?.reasoning || j.usage?.completion_tokens_details?.reasoning_tokens || /<think>\s*\S/.test(out)), low = !!L[W.i]?.last; if (think && level(m) === 'off' && !low && W.i < L.length - 2) W.i++; /* 没关掉，下一次换个写法 */
+    return {out, think, low, ms: Date.now() - t0};
+  }, sig);
+}
+/* 让决策模型 m 从选项里挑。facts 是它判断的依据；qs 是几道题，同时回答：{ask 问什么, opts: [[代号, 说明]…]} 是单选，没有 opts 就是“要不要”。
+   返回 {got: 每道题的把握，单选是 {代号: 0～1}，“要不要”是一个数, ms} */
+async function weigh(m, facts, qs, sig) {
+  const D = dial(m), {e} = D, t0 = Date.now(), model = m.model.trim(), map = e.judge === 'map', YES = {true: '该选它，按题目说的处置', false: '不该选它'};
+  const body = map ? {model, state: facts, questions: Object.fromEntries(qs.map((q, i) => ['q' + i, q.opts ? {type: 'choice', instructions: q.ask, criteria: Object.fromEntries(q.opts)} : {type: 'noul', instructions: q.ask, criteria: YES}]))}
+    : {model, input: JSON.stringify(facts), questions: qs.map((q, i) => q.opts ? {type: 'choice', name: 'q' + i, instructions: q.ask, choices: q.opts.map(([value, description]) => ({value, description}))} : {type: 'predicate', name: 'q' + i, instructions: q.ask})};
+  const W = way(m); if (W.alt && e.alt) { e.url = e.alt; e.alt = ''; }
+  return post(D, () => body, code => { if (code !== 404 || !e.alt) return false; e.url = e.alt; e.alt = ''; return W.alt = 1; }, j => {
+    const A = j?.answers; if (!A || typeof A !== 'object') throw new Fail('shape', '对方的回答不是决策接口的格式，地址可能写错了。', !j);
+    const got = qs.map((q, i) => { const a = Array.isArray(A) ? A.find(a => a?.name === 'q' + i) || A[i] : A['q' + i], P = a?.probabilities; if (!a || a.type === 'refusal') throw new Fail('empty', '模型没有回答这道题。');
+      if (!q.opts) { const v = Number(a.noul ?? a.probability); if (!(v >= 0 && v <= 1)) throw new Fail('shape', '对方的回答里没有把握有多大。'); return v; }
+      const o = Array.isArray(P) ? Object.fromEntries(P.map(x => [x.value, x.probability])) : P || {[a.choice]: 1}, l = Object.fromEntries(q.opts.map(([k]) => [k, Number(o[k]) || 0])); if (!Object.values(l).some(v => v > 0)) throw new Fail('shape', '对方选了不在选项里的东西。'); return l; });
+    return {got, ms: Date.now() - t0};
+  }, sig);
 }
 const call = async (m, msgs, sig) => (await send(m, msgs, sig)).out;
 /* 从回答里找出最后一个完整的 {…}。会思考的模型常在前面写一大段，也常包一层代码框 */
@@ -196,8 +231,56 @@ function follow(G, p, r) {
   if (L.turn !== G.turnNo || p.hp < L.hp || G.alive().length !== L.alive || p.hand.some(c => !L.hand.has(c))) return null;
   const x = read(G, p, r, {do: L.rest.slice(0, 1)}); if (x.no) return null; if (!x.a.end) M.plan = {...L, hp: p.hp, rest: L.rest.slice(1)}; return {a: x.a, why: L.why, pick: spell(G, p, r, x.a), calls: 0, plan: true, by: L.by};
 }
+/* ---------- 决策模型 ---------- */
+/* 从排好名次的 l（[东西, 把握]，高的在前）里按名次试着凑 a～b 个，先试 n 个，第一个通过 good 的就用 */
+function* sets(l, a, b, n) {
+  const pickN = function* (k, from, got) { if (got.length === k) { yield got; return; } for (let i = from; i <= l.length - (k - got.length); i++) yield* pickN(k, i + 1, [...got, l[i][0]]); };
+  b = Math.min(b, l.length); n = Math.max(a, Math.min(b, n)); for (const k of [n, ...Array.from({length: Math.max(0, b - a + 1)}, (_, i) => a + i).filter(x => x !== n)]) if (k <= l.length) { let t = 0; for (const x of pickN(k, 0, [])) { yield x; if (++t > 200) break; } }
+}
+/* 把“从 list 里选 a～b 个”写成题目：最多一个就单选，多个就逐个问要不要。read 收回答，返回排好名次的 [东西, 把握] 和想选几个 */
+function quiz(ask, list, say, a, b, none = '都不选') {
+  if (!list.length || b < 1) return {qs: [], read: () => ({l: [], n: 0})}; if (list.length === 1 && a >= 1) return {qs: [], read: () => ({l: [[list[0], 1]], n: 1})};
+  const sort = l => l.sort((x, y) => y[1] - x[1]);
+  if (b === 1) return {qs: [{ask, opts: [...list.map((x, i) => ['a' + i, say(x)]), ...(a < 1 ? [['none', none]] : [])]}], read: ([g]) => { const l = sort(list.map((x, i) => [x, g['a' + i]])); return {l, n: a < 1 && g.none >= l[0][1] ? 0 : 1, no: g.none}; }};
+  return {qs: list.map(x => ({ask: `${ask}要不要选：${say(x)}？`})), read: g => { const l = sort(list.map((x, i) => [x, g[i]])); return {l, n: l.filter(x => x[1] >= .5).length}; }};
+}
+/* 让决策模型做一次决定。先把能做的事全列成选项；要再选牌、选人的，接着问一次。写成和对话模型一样的回答，再用 read 核对 */
+async function judge(m, G, p, r, sig) {
+  const {q, must} = question(G, p, r); if (q === undefined) return {a: must, calls: 0}; const M = mem(G, p), me = `你是${seat(p)}，身份是${ROLES[p.role].n}。`, facts = {规则: RULES.split('\n\n每次我给你')[0], 场上的技能: skills(G), 局面: state(G, p)}; let calls = 0;
+  const go = async (...Q) => { const qs = Q.flatMap(x => x.qs), g = qs.length ? (calls++, (await weigh(m, facts, qs, sig)).got) : []; let at = 0; return Q.map(x => x.read(g.slice(at, at += x.qs.length))); };
+  const T = `${me}${(q.问 || '').replace(/([^。？！])$/, '$1。')}${q.说明 ? `（${q.说明}）` : ''}${q.注意 && !r.order ? `（${q.注意}）` : ''}怎么选最有利于你的身份获胜？`, who = t => seat(t), cs = l => l.map(c => 'c' + c.id), pct = v => Math.round(v * 100) + '%', num1 = (v, c) => num(v ?? 0, G, p, c);
+  /* rows：每个选项和把握，给“电脑思路”看 */
+  const done = (a, rows) => { const pick = spell(G, p, r, a), top = rows.find(x => x[2]), v = rows.sort((x, y) => y[1] - x[1]).map(x => [x[0], pct(x[1]), x[2] ? 1 : 0, '']); M.said = [...M.said, pick].slice(-4); return {a, why: top ? '把握 ' + pct(top[1]) : '', rows: v, pick, calls, by: title(m), judge: true}; };
+  const first = (l, f) => { for (const x of l) { const o = read(G, p, r, f(x)); if (!o.no) return [o.a, x]; } return null; }, lost = () => new Fail('rule', '它选的都不合规则。');
+  if (r.t === 'yes' || r.t === 'option') {
+    const L = r.t === 'yes' ? [[true, '是，发动'], [false, '否，不发动']] : [...r.opts.map(([, t], i) => [i + 1, flat(t)]), ...(r.opt ? [[0, '都不选']] : [])], [{l}] = await go(quiz(T, L, x => x[1], 1, 1)), x = first(l.map(x => x[0]), x => r.t === 'yes' ? {yes: x[0]} : {option: x[0]}); if (!x) throw lost(); return done(x[0], l.map(([o, v]) => [o[1], v, o === x[1]]));
+  }
+  if (r.t !== 'play') {
+    const give = r.t === 'give', pick = r.t === 'pick', ppl = r.t === 'targets', n = r.n || 1, a = pick ? n : give ? r.opt && n === 1 ? 0 : n : r.opt ? 0 : r.min ?? 1, b = pick || give ? n : r.max ?? 1, list = ppl ? r.list : pick ? [...r.eq, ...(r.hand ? ['hand'] : [])] : r.list;
+    const say = x => x === 'hand' ? '随机一张看不到的手牌' : ppl ? who(x) : nm(x) + (r.by ? `（${r.by[r.list.indexOf(x)]}）` : ''), Q = [quiz(T + (give ? ' 给哪张牌？' : ''), list, say, a, b)]; if (give) Q.push(quiz(T + ' 给谁？', r.to, who, 1, 1));
+    const [A, B] = await go(...Q); let l = A.l; if (pick && r.hand > 1) l = l.flatMap(x => x[0] === 'hand' ? Array(Math.min(n, r.hand)).fill(x) : [x]);
+    const wr = x => ppl ? {targets: x.map(t => t.i + 1)} : {cards: x.map(c => c === 'hand' ? c : 'c' + c.id)}, to = give ? B.l.map(x => x[0]) : [null], all = function* () { for (const x of sets(l, a, b, A.n)) if (!give) yield x; else if (!x.length) yield [[], null]; else for (const t of to) yield [x, t]; };
+    const x = first(all(), x => give ? {...wr(x[0]), targets: x[1] ? [x[1].i + 1] : []} : wr(x)); if (!x) throw lost(); const got = give ? x[1][0] : x[1]; return done(x[0], [...A.l.map(([o, v]) => [say(o), v, got.includes(o)]), ...(A.no === undefined ? [] : [['都不选', A.no, !got.length]]), ...(give && B.l.length > 1 && got.length ? B.l.map(([o, v]) => ['给' + who(o), v, o === x[1][1]]) : [])]);
+  }
+  /* 出牌：每张牌配每个目标都是一个选项 */
+  const key = `${G.turnNo}`; if (M.turn !== key) { M.turn = key; M.steps = 0; } if (++M.steps > 40) return {a: {end: true}, calls: 0};
+  const acts = [], wide = p.hand.length * G.alive().length > 200;
+  for (const c of p.hand) if (G.usable(p, c)) { const k = G.kind(p, c), sp = G.spec(p, c, k), t = `用${nm(c)}${k !== c.k ? `当【${KINDS[k].n}】` : ''}`; if (sp.auto) acts.push({t, o: {card: 'c' + c.id}}); else if (sp.max > 1 || wide) acts.push({t, c, sp}); else { if (!sp.min) acts.push({t: t + (k === 'cable' ? '，不选目标，弃掉它再摸一张' : '，不选目标'), o: {card: 'c' + c.id, targets: []}}); for (const x of sp.list) acts.push({t: `${t}，目标是${who(x)}`, o: {card: 'c' + c.id, targets: [x.i + 1]}}); } }
+  for (const s of G.actives(p)) if (G.skillOk(p, s)) acts.push({t: `发动「${s.n}」`, s}); acts.push({t: '结束出牌，剩下的牌留着', o: {end: true}});
+  const [{l}] = await go(quiz(`${me}现在是你的出牌阶段，一次做一件事，做完还会再问你。下一步做什么最有利于你的身份获胜？`, acts.slice(-250), x => x.t, 1, 1)), rows = x => l.map(([o, v]) => [o.t, v, o === x]); let tries = 0;
+  for (const [x] of l) {
+    let all = [x.o]; if (!x.o) { if (++tries > 3) break; const A = `${me}你要${x.t}。`;
+      if (x.c) { const [t] = await go(quiz(A + '选谁当目标最有利？', x.sp.list, who, x.sp.min, x.sp.max)); all = [...sets(t.l, x.sp.min, x.sp.max, t.n)].map(t => ({card: 'c' + x.c.id, targets: t.map(t => t.i + 1)})); }
+      else { const {cards: c, targets: t} = x.s.act, D = `${A}技能说明：${flat(x.s.d)} `, hand = c ? p.hand.filter(y => tryit(() => c.f(G, p, y), false)) : [], ppl = t ? G.alive().filter(y => tryit(() => t.f(G, p, y, []), false)) : [], ppl2 = ppl.length || !t ? ppl : G.alive(), size = (o, d) => o ? [tryit(() => num1(o.min, []), d), typeof o.max === 'function' ? 99 : num1(o.max, [])] : [0, 0];
+        const [C, P] = await go(quiz(D + '用哪张牌最有利？', hand, nm, ...size(c, 1)), quiz(D + '对谁用最有利？', ppl2, who, ...size(t, 1)));
+        all = (function* () { let n = 0; for (const a of c ? sets(C.l, tryit(() => num1(c.min, []), 0), typeof c.max === 'function' ? 99 : num1(c.max, []), C.n) : [[]]) { const f = z => tryit(() => num1(t[z], a), 1); for (const b of t ? sets(P.l, f('min'), f('max'), P.n) : [[]]) { yield {skill: x.s.id, cards: cs(a), targets: b.map(t => t.i + 1)}; if (++n > 3000) return; } } })(); } }
+    const got = first(all, o => o); if (got) return done(got[0], rows(x));
+  }
+  throw lost();
+}
 /* 让模型 m 做一次完整的决定。答案不合规则会指出来再问一次；还不行就抛错，由调用的人换电脑来选。返回 {a, why, pick, calls} */
 async function decide(m, G, p, r, sig) {
+  if (endpoint(m.url, m.model)?.judge) return judge(m, G, p, r, sig);
   const {q, must} = question(G, p, r); if (q === undefined) { if (r.t === 'play') mem(G, p).plan = null; return {a: must, calls: 0}; } const old = follow(G, p, r); if (old) return old;
   const msgs = [{role: 'system', content: brief(G)}, {role: 'user', content: JSON.stringify({局面: state(G, p), 问题: q})}], at = scene(G, p); let bad = '';
   for (let i = 1; i < 3; i++) {
@@ -208,12 +291,13 @@ async function decide(m, G, p, r, sig) {
 }
 /* 试一下接口通不通，顺便找出能关掉思考的写法。返回一句话 */
 async function test(m, sig) {
+  if (endpoint(m.url, m.model)?.judge) { const {got: [g], ms} = await weigh(m, {体力: {'1 号': 2, '2 号': 4, '3 号': 1}}, [{ask: '谁的体力最少？', opts: [['a1', '1 号'], ['a2', '2 号'], ['a3', '3 号']]}], sig); return `通了，${(ms / 1000).toFixed(1)} 秒，是决策模型。` + (g.a3 >= g.a1 && g.a3 >= g.a2 ? '' : '但一道容易的题答错了，打牌可能不太准。'); }
   let x; for (let i = 0; i < 7; i++) { const n = way(m).i; x = await send(m, [{role: 'system', content: '只回答一个 JSON 对象，不要写别的。'}, {role: 'user', content: '1 号体力 2，2 号体力 4，3 号体力 1。谁的体力最少？回答 {"targets":[座位号]} 这样的 JSON。'}], sig); if (way(m).i === n) break; }
   const s = `通了，${(x.ms / 1000).toFixed(1)} 秒`; if (!dig(x.out)) return s + '。但模型没按要求的格式回答，打牌时可能常要电脑代打。'; if (level(m) !== 'off') return s + '，可以用。';
   return x.think || x.low ? s + '。这个模型关不掉思考，已调到能调的最低。' : s + '，没有思考。';
 }
 /* 记进对局记录的“电脑思路”，和电脑自己的决策依据放在一起 */
-const note = (G, p, r, x) => { if (G.notes && (x.calls || x.plan)) G.logs.push({s: x.why, cls: 'why', round: G.round, turn: G.turnNo, ph: G.ph || '', step: G.step, d: {p: p.i, role: p.role, hp: p.hp, pick: x.pick, mode: 'llm', by: x.by, rows: [], hand: p.hand.map(c => G.cn(c)), ...(r.t === 'play' ? {} : {ask: r.title}), ...(r.tag === 'clear' && Array.isArray(x.a) && !x.a.length ? {no: 1} : {})}}); };
-CD.LLM = {cfg, THINK, level, ways, way, send, brief, state, endpoint, ready, call, test, decide, title, note, question, read, table, RULES, Fail, dig, clean};
+const note = (G, p, r, x) => { if (G.notes && (x.calls || x.plan)) G.logs.push({s: x.why, cls: 'why', round: G.round, turn: G.turnNo, ph: G.ph || '', step: G.step, d: {p: p.i, role: p.role, hp: p.hp, pick: x.pick, mode: 'llm', by: x.by, rows: x.rows || [], ...(x.judge ? {judge: 1} : {}), hand: p.hand.map(c => G.cn(c)), ...(r.t === 'play' ? {} : {ask: r.title}), ...(r.tag === 'clear' && Array.isArray(x.a) && !x.a.length ? {no: 1} : {})}}); };
+CD.LLM = {cfg, judge, weigh, THINK, level, ways, way, send, brief, state, endpoint, ready, call, test, decide, title, note, question, read, table, RULES, Fail, dig, clean};
 if (typeof module !== 'undefined') module.exports = CD;
 })(typeof window !== 'undefined' ? window : globalThis);
