@@ -25,7 +25,7 @@ const faceHTML = h => `<span class="fac">${h.fac}</span>${gems(h)}<span class="s
 /* 技能文字：技能类别和分支名加粗，选项各占一行 */
 /* 正在结算的延时锦囊刚放进 p 的判定区。视为使用的没有实体牌，判定区里是一张虚拟牌 */
 const laid = p => !!now && p.judge.some(j => now.c && j.c === now.c || j.c.ghost && now.k === CD.jk(j) && now.ts?.includes(p));
-const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(掌灯技，锁定技|掌灯技|锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|升级技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^平衡：|^[红黑]色：|^[阳阴火水风]：|^[12]级：|^第[一二]张：|^第三张及以后：|^远程：|^近战：|剑为攻：|剑为盾：|万剑归一：|[≥＝]\d(?=：)/g, '<strong>$&</strong>').replace(/^(<strong>升级技<\/strong>，)(1级：)/, '$1<strong>$2</strong>').replace(/([，；])([阳阴]：)/g, '$1<strong>$2</strong>').replace(/^([①②③])([零一两]项：)/, '$1<strong>$2</strong>')}</p>`).join('');
+const skHTML = d => d.split('\n').map(t => `<p${/^[①②③]/.test(t) ? ' class="op"' : ''}>${t.replace(/^(掌灯技，锁定技|掌灯技|锁定技|限定技|使命技|转换技|隐匿技|觉醒技|宗族技|升级技|[战刺法射辅坦]势力技|蓄力技(（\d\/\d）)?)|成功：|失败：|弦月：|赤月：|^背水：|^平衡：|^[红黑]色：|^[阳阴火水风]：|^[12]级：|^第[一二]张：|^第三张及以后：|^远程：|^近战：|剑为攻：|剑为盾：|万剑归一：|[≥＝]\d(?=：)/g, '<strong>$&</strong>').replace(/^(<strong>升级技<\/strong>，)(1级：)/, '$1<strong>$2</strong>').replace(/([，；])([阳阴]：)/g, '$1<strong>$2</strong>').replace(/^([①②③])((?:[零一两]项|基本牌|锦囊牌|装备牌)：)/, '$1<strong>$2</strong>')}</p>`).join('');
 const textLen = h => h.skills.reduce((n, s) => n + s.d.length + 12 + 12 * (s.d.split('\n').length - 1), 0);
 /* own：现在有的技能；fac：现在的势力，别的势力的技能变淡 */
 const heroCard = (h, own, fac) => `<div class="hcard${textLen(h) > 225 ? ' dense' : ''}${textLen(h) > 330 ? ' packed' : ''}${textLen(h) > 440 ? ' jam' : ''}" style="--f:${FAC[h.fac]}">${ART.full(h.id)}${faceHTML(h)}<div class="txt">${h.skills.map(s => `<div class="sk${own && !own.includes(s) ? s.tag === '掌灯技' ? ' idle' : ' lost' : fac && s.fac && s.fac !== fac ? ' idle' : ''}"><b>${s.n}</b>${skHTML(s.d)}</div>`).join('')}<q>${h.line}</q><hr><footer><span>潮灯夜 · 原创 DIY</span><span>cdy-${h.no}</span></footer></div></div>`;
@@ -57,7 +57,7 @@ function justify() {
 }
 const TUNE = {home: 'main', world: 'main', lobby: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里的配乐由 js/battle.js 按局势换
 const VERSE = 16.2; // 《同上灯楼》第 18 秒开口唱。选将时间短，跳过前奏，从开口前一小节放起
-const show = id => { CD.RECAP?.stop(); CD.GRAND.stop(); CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
+const show = id => { CD.RECAP?.stop(); CD.GRAND.stop(); CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); CD.ROPE.stop(); SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 首页与选角色 ---------- */
@@ -626,11 +626,11 @@ function autoTag(e) {
   guess[a.i] = 'snuff'; tagged.add(a.i); if (!calm) seats[a.i].querySelector('.role').animate([{transform: 'scale(1.9)'}, {transform: 'none'}], {duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)'});
 }
 async function onEv(e) {
-  if (e.t === 'over') { CD.HAT.stop(); CD.PROPS.stop(); render(); await wait(700); if (G) result(); return; }
-  if (e.t === 'die') readyRecap(); autoTag(e); let ms = beat(e); if (skipAll) { CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); return; } stale(); const g = G, was = now;
+  if (e.t === 'over') { CD.HAT.stop(); CD.PROPS.stop(); CD.ROPE.stop(); render(); await wait(700); if (G) result(); return; }
+  if (e.t === 'die') readyRecap(); autoTag(e); let ms = beat(e); if (skipAll) { CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); CD.ROPE.stop(); return; } stale(); const g = G, was = now;
   if (e.t === 'round') sky(Math.min(.55, g.round / 24));
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
-  for (const k of ['SWORD', 'PORRIDGE', 'SHIELD', 'HAT', 'DRUM', 'PROPS']) CD[k].ev(G, e, p => seats[p.i], rate); const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
+  for (const k of ['SWORD', 'PORRIDGE', 'SHIELD', 'HAT', 'DRUM', 'PROPS', 'ROPE']) CD[k].ev(G, e, p => seats[p.i], rate); const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
   else if (e.t === 'mark') ms = drawn === 'mark' ? ms || CD.PACE[e.over !== undefined ? 'over' : laid(e.p) ? 'put' : 'link'] : 0; else if (e.t === 'shut' && g.cur && (net ? net.name(g.cur.i) : was && was.src === me && g.cur === me)) ms = Math.min(ms, 350); // 自己的牌打完马上能接着出（联机时是任何一个真人，和服务器同步），画面过一会儿才变暗
   render(); ms *= rate(); if (e.big && ms > 500) { if (!pinned) tipHide(); const h = hd(e.p); await CD.GRAND.play({kind: e.big, id: h.id, who: h.n, title: h.title, name: e.n, say: VO.text(), txt: e.txt.replace(/^(觉醒|使命成功|使命失败)，?/, ''), color: FAC[facOf(e.p)], ms}); } else if (ms) await wait(ms); if (!net) await reading(g);
 }

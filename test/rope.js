@@ -1,0 +1,24 @@
+// 商套「七星」的套索：在各种屏幕上真的发动，查套中、闪开、追第二根第三根、被防具挡下各写什么，演完收掉，也查对局有没有因此变慢。需要 playwright。node test/rope.js [截图目录]
+const {chromium} = require('playwright'), path = require('path'), fs = require('fs'), root = path.resolve(__dirname, '..'), dir = process.argv[2]; const TY = {html: 'text/html', css: 'text/css', js: 'text/javascript', webp: 'image/webp', woff2: 'font/woff2'};
+const web = require('http').createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, {'content-type': TY[f.split('.').pop()] || 'text/plain'}); r.end(b); }); }).listen(0);
+let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? '通过' : '失败', n, v ? '' : JSON.stringify(x)); };
+(async () => {
+  const br = await chromium.launch();
+  const one = async ([w, h, Y, clock]) => {
+    const mob = w < 821, pg = await br.newPage({viewport: {width: w, height: h}, hasTouch: mob, isMobile: mob}), errs = [], T = n => `[${w}，${Y ? '别人' : '自己'}发动] ${n}`; pg.on('pageerror', e => errs.push(e.message)); pg.setDefaultTimeout(30000);
+    await pg.goto(`http://localhost:${web.address().port}/`); await pg.evaluate(() => { window.CD.Game.prototype.run = () => new Promise(() => {}); }); await pg.click('#btnPick'); await pg.click('#goo'); await pg.click('#heroInfo .go'); await pg.waitForSelector('#seats .seat'); await pg.evaluate(() => document.fonts.ready);
+    await pg.evaluate(Y => { const {CD, __G: G} = window, H = CD.HEROES, ids = ['axu', 'niudun', 'shenxian', 'songxiao', 'fangyuan', 'feizhan', 'luoqi', 'keyuan'], ev = G.io.ev, P = CD.ROPE, real = P.ev, z = ms => new Promise(r => setTimeout(r, ms)); let id = 9000; const C = (k, s = 1) => ({k, s, h: 7, id: id++}), p = G.ps[Y];
+      /* dodge 对方几张闪身，hits 手里几张突袭可以追，cape 对方穿蓑衣；at 打从自己数第几位 */
+      window.__go = async ({dodge = 0, hits = 0, cape = 0, at = 3, off, quick}) => { P.ev = off ? () => {} : real; G.ps.forEach((q, i) => { q.h = H[i === Y ? 'shangtao' : ids[i]]; q.n = q.h.n; q.sk = i === Y ? q.h.skills.slice() : []; q.veil = null; q.max = q.hp = 4; q.shield = 0; q.alive = true; q.hand = [C('toss')]; q.eq = {}; q.t = {}; q.m = {}; q.v = {}; q.r = {}; q.stun = false; q.role = i === Y ? 'keeper' : i % 2 ? 'snuff' : 'guard'; }); G.over = null; G.round = 3; G.cur = p; G.turnNo++; G.step += 50;
+        const t = G.ps[(Y + at) % 8]; t.hand = Array.from({length: dodge}, () => C('dodge')); p.hand = Array.from({length: hits}, () => C('hit')); if (cape) t.eq.a = C('cape'); G.respond = async (q, s, f) => q.hand.find(f) || null; G.chooseTarget = async () => t; G.io.ask = async (q, r) => r.ai ? r.ai() : r.none ?? null;
+        const words = []; let last = null; const spy = setInterval(() => { const s = P.state; if (s && s.word && s.word !== last) { last = s.word; words.push(`${s.word.p === t ? '' : '错人'}${s.k + 1}${s.word.s}`); } }, 15);
+        await ev({t: 'phase', p, ph: 'play'}); const t0 = performance.now(); await p.sk.find(s => s.id === 'sevenstars').star(G, p); const ms = performance.now() - t0; if (!off && !quick) { await ev({t: 'idle'}); for (let i = 0; i < 120 && P.state; i++) await z(50); } clearInterval(spy); return {ms, words: words.join(' '), gone: !P.state && !document.getElementById('rope'), hp: t.hp, shield: p.shield}; }; }, Y);
+    const go = a => pg.evaluate(a => window.__go(a), a);
+    if (clock) { await go({}); for (const a of [{}, {dodge: 9, hits: 2}]) { const t = async off => Math.min((await go({...a, off, quick: true})).ms, (await go({...a, off, quick: true})).ms); const x = await t(true), y = await t(false); ok(T(`和不演时一样快（${y | 0} 和 ${x | 0} 毫秒）`), y < x * 1.08, [x, y]); } await pg.close(); return; }
+    const shot = async (run, n) => { for (let i = 0; dir && i < 9; i++) { await pg.waitForTimeout(330); await pg.screenshot({path: `${dir}/${n}-${w}-${Y}-${i}.png`}); } return run; };
+    for (const [n, a, want, hp] of [['套中', {}, '1套中了', 3], ['追两根', {dodge: 2, hits: 2, at: 5}, '1闪开了 2闪开了 3套中了', 3], ['没得追', {dodge: 1, at: 7}, '1闪开了', 4], ['蓑衣', {cape: 1, hits: 2, at: 1}, '1没套住', 4]]) { const r = await shot(go(a), n); ok(T(n), r.words === want && r.hp === hp && r.shield === 1, r); ok(T(n + '：演完收掉'), r.gone, r); }
+    void pg.evaluate(() => { void window.__go({}).catch(() => {}); }); await pg.waitForSelector('#rope', {state: 'attached'}); ok(T('画布不挡点按'), await pg.evaluate(() => getComputedStyle(document.getElementById('rope')).pointerEvents === 'none')); await pg.evaluate(() => { document.getElementById('btnQuit').click(); document.getElementById('q1').click(); }); ok(T('离开对局就收掉'), !await pg.$('#rope')); ok(T('没有报错'), !errs.length, errs); await pg.close();
+  };
+  if (process.env.ONLY !== 'clock') await Promise.all([[320, 568, 3], [390, 664, 0], [1440, 900, 0], [1440, 900, 3]].map(one)); if (process.env.ONLY !== 'look') await one([390, 664, 0, true]);
+  console.log(bad ? `有 ${bad} 项没过` : '全部通过'); await br.close(); process.exit(bad ? 1 : 0);
+})();
