@@ -14,6 +14,9 @@ const reply = (url, b) => { if (/systemone|openrouter/.test(url)) { if (Object.k
   serve(() => res(400, {detail: {message: 'Unknown model: jev'}})); let e = await L.test(C).catch(e => e); ok('报错带上对方的说明', /Unknown model: jev/.test(e.message), e.message); serve(() => res(200, {choices: []})); e = await L.test(C).catch(e => e); ok('回的不是决策格式', e.k === 'shape', e.message);
   C.url = 'https://api.typesafe.ai/v1'; globalThis.fetch = async (u, o) => { if (o.mode === 'no-cors') return res(200, ''); throw TypeError('Failed to fetch'); }; e = await L.test(C).catch(e => e); ok('官方接口不让网页直连时，说清怎么换', e.k === 'cors' && /OpenRouter/.test(e.message), e.message);
 
+  /* 名字看不出是决策模型：对话接口会说走哪，照着换过去 */
+  C.url = 'https://openrouter.ai/api/v1'; C.model = 'liquid/d1.3'; delete C.way; serve((u, b) => /completions/.test(u) ? res(400, {error: {message: 'liquid/d1.3 is a decisions model. Use /api/alpha/decisions instead.'}}) : right(u, b)); t = await L.test(C); ok('名字看不出来的也会自己换过去', /是决策模型/.test(t) && got.length === 2 && L.endpoint(C.url, C.model).judge === 'map', [t, got.map(g => g.u)]);
+
   const N = +process.argv[2] || 8, types = {}, refuse = {}; let calls = 0, steps = 0, leak = 0, looks = 0, key = 0, chars = 0, most = 0, fail = 0, nan = 0;
   for (let g = 0; g < N; g++) {
     C.url = g % 2 ? 'https://api.openai.com/v1/decisions' : 'https://api.typesafe.ai/v1'; C.model = g % 2 ? 'gpt-6-luna' : 'jev-latest'; const roles = CD.SETUPS[8].slice(); for (let i = 7; i > 0; i--) { const j = R() * (i + 1) | 0; [roles[i], roles[j]] = [roles[j], roles[i]]; } const d = CD.draft(roles, R); d.auto();
