@@ -1007,11 +1007,17 @@ function render() {
   yieldRoom(s); bt.scrollTop = rolled; fit(); const y = box(seats[me.i]).top, mv = Math.abs(y - meTop) > 2; meTop = y; drawArrows(ar, mv && arrows.size > 0); /* 操作区变高变矮，自己的头像会跟着挪，箭头重画 */ $('played').classList.toggle('old', play);
   tipSync(); caught();
 }
+/* 手机上选项一条一行：放不下就一起缩小字号，几条大小一样；缩到 12 还放不下的那条才折行，不拖着别的一起变小 */
+function oneRow(b) {
+  const l = [...b.querySelectorAll('.pickone')]; for (const x of l) { x.style.fontSize = ''; x.style.whiteSpace = 'nowrap'; } if (!l.length) return;
+  const f0 = parseFloat(getComputedStyle(l[0]).fontSize), r = document.createRange(), fits = l.map(x => { r.selectNodeContents(x); return Math.floor(f0 * (b.clientWidth - 18) / r.getBoundingClientRect().width * 2) / 2; }), f = Math.min(f0, ...fits.filter(n => n >= 12));
+  l.forEach((x, i) => { x.style.fontSize = f + 'px'; if (fits[i] < 12) x.style.whiteSpace = ''; else if (f < f0) x.style.paddingInline = '6px'; });
+}
 /* 手机上选项又多又长时，操作区会把台面挤成一条。台面不够高就一步步让：选项收紧；用不上的手牌只露点数花色；收起技能和装备；还不够，选项自己滚动 */
 function yieldRoom(s) {
-  const m = $('mine'), b = $('btns'), S = $('stage'); b.style.maxHeight = ''; if (innerWidth > 820 || !req || req.t !== 'option' || req.tray) return;
+  const m = $('mine'), b = $('btns'), S = $('stage'); b.style.maxHeight = ''; if (innerWidth > 820 || !req || req.t !== 'option' || req.tray) return; oneRow(b);
   const want = Math.round(innerHeight * .17), short = () => want - S.clientHeight; if (short() <= 0) return;
-  for (const c of ['lean', 'peek', 'bare']) { m.classList.add(c); if (short() <= 0) return; }
+  for (const c of ['lean', 'peek', 'bare']) { m.classList.add(c); if (c === 'lean') oneRow(b); if (short() <= 0) return; }
   b.style.maxHeight = Math.max(118, b.clientHeight - short()) + 'px';
 }
 /* 手机上技能一行、装备一行，都不换行，免得操作区变高挤掉台面：放不下先收紧留白，再缩小字号（样式里的尺寸都用 em，跟着字号走） */
