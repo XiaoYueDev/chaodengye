@@ -995,17 +995,24 @@ function render() {
   /* 【开市】在台面上直接挑 */
   const pcs = now && now.pool ? $('played').querySelectorAll('.pc') : []; pcs.forEach((el, i) => { const c = now.pool[i].c, can = !!(req && req.pool && s.cards.includes(c)); el.classList.toggle('can', can); el.classList.toggle('sel', can && sel.cards.includes(c)); el.firstChild.onclick = can ? () => clickCard(c) : null; });
   // 提示与按钮
-  const bt = $('btns'); bt.innerHTML = ''; bt.className = req && req.t === 'option' && req.opts.length + (req.opt && req.opts.length < 6 ? 1 : 0) === 6 ? 'six' : ''; const add = (t, f, c = '', d = false) => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.disabled = d; b.onclick = f; bt.append(b); };
+  const bt = $('btns'), rolled = bt.scrollTop; bt.innerHTML = ''; bt.className = req && req.t === 'option' && req.opts.length + (req.opt && req.opts.length < 6 ? 1 : 0) === 6 ? 'six' : ''; const add = (t, f, c = '', d = false) => { const b = document.createElement('button'); b.textContent = t; b.className = c; b.disabled = d; b.onclick = f; bt.append(b); };
   if (!me.alive && !G.over) { $('ask').innerHTML = `你出局了，身份是${mark(me.role)}${ROLES[me.role].n}。`; if (!skipAll) add('快进到结局', () => { skipAll = true; G.hard = false; unmull(); render(); }, 'ok'); }
   else if (!req && mull && mull.p === me && !G.over) $('ask').textContent = mull.play ? '大模型在替你出牌' : '大模型在替你做决定'; // 在想什么写在台面上，见 muse
   else if (!req) $('ask').textContent = G.over ? '' : G.cur ? (G.cur === me ? G.cur.t.extra ? '你的额外出牌阶段' : '你的回合' : at < 0 ? `等待${G.cur.n}行动` : G.ph === 'start' || G.ph === 'finish' ? `${G.cur.n}的${PH[at][2]}阶段` : `等待${G.cur.n}${PH[at][1]}`) : '';
   else { $('ask').innerHTML = `${pict(s.title)}${s.sub ? `<small>${s.sub}</small>` : ''}`; if (!req.tray) {
     if (play) { if (sel.skill || sel.cards.length) { add('取消', cancel); add('确定', confirm, 'ok', !s.ok); } else add(endArm ? '再点一次结束' : me.t.extra ? '结束阶段' : '结束回合', () => { if (s.cards.length && !endArm) { sel = {cards: [], targets: [], skill: null}; arm(); return; } endArm = false; SND.play('end'); answer({end: true}); }, endArm ? 'arm' : s.cards.length || sel.peek ? '' : 'ok'); }
-    else if (req.t === 'option') { if (req.opt) add('不发动', cancel); for (const [v, t] of req.opts) add(t, () => { SND.play('ok'); answer(v); }, 'pickone' + (/^[♥♦]$/.test(t) ? ' rd' : '')); }
+    else if (req.t === 'option') { if (req.opt) add('不发动', cancel, 'skip'); for (const [v, t] of req.opts) add(t, () => { SND.play('ok'); answer(v); }, 'pickone' + (/^[♥♦]$/.test(t) ? ' rd' : '')); }
     else if (req.t === 'yes') { if (req.poll) add('这张锦囊不再问', () => { mute.add(req.poll); answer(false); }); add('不发动', cancel); add('发动', confirm, 'ok'); } else { if (req.poll) add('这张锦囊不再问', () => { mute.add(req.poll); answer([]); }); if (req.opt) add(/targets|give/.test(req.t) ? '不发动' : '不出', cancel); add('确定', confirm, 'ok', !s.ok); } } }
   const cu = $('cursor'), R = box($('game')); cu.firstChild.textContent = G.cur && G.cur !== me ? (at < 0 ? '行动中' : G.ph === 'start' || G.ph === 'finish' ? PH[at][2] : PH[at][1] + '中') : ''; cu.hidden = !(G.cur && G.cur !== me && G.cur.alive && !G.over); if (!cu.hidden) { const r = seatBox(G.cur), z = seats[G.cur.i]; Object.assign(cu.style, {left: r.left - R.left - 4 + 'px', top: r.top - R.top - 4 + 'px', width: z.offsetWidth + 8 + 'px', height: z.offsetHeight + 8 + 'px'}); }
-  fit(); const y = box(seats[me.i]).top, mv = Math.abs(y - meTop) > 2; meTop = y; drawArrows(ar, mv && arrows.size > 0); /* 操作区变高变矮，自己的头像会跟着挪，箭头重画 */ $('played').classList.toggle('old', play);
+  yieldRoom(s); bt.scrollTop = rolled; fit(); const y = box(seats[me.i]).top, mv = Math.abs(y - meTop) > 2; meTop = y; drawArrows(ar, mv && arrows.size > 0); /* 操作区变高变矮，自己的头像会跟着挪，箭头重画 */ $('played').classList.toggle('old', play);
   tipSync(); caught();
+}
+/* 手机上选项又多又长时，操作区会把台面挤成一条。台面不够高就一步步让：选项收紧；用不上的手牌只露点数花色；收起技能和装备；还不够，选项自己滚动 */
+function yieldRoom(s) {
+  const m = $('mine'), b = $('btns'), S = $('stage'); b.style.maxHeight = ''; if (innerWidth > 820 || !req || req.t !== 'option' || req.tray) return;
+  const want = Math.round(innerHeight * .17), short = () => want - S.clientHeight; if (short() <= 0) return;
+  for (const c of ['lean', 'peek', 'bare']) { m.classList.add(c); if (short() <= 0) return; }
+  b.style.maxHeight = Math.max(118, b.clientHeight - short()) + 'px';
 }
 /* 手机上技能一行、装备一行，都不换行，免得操作区变高挤掉台面：放不下先收紧留白，再缩小字号（样式里的尺寸都用 em，跟着字号走） */
 function oneLine() {

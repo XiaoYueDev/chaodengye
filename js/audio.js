@@ -258,6 +258,8 @@ function score(e, me) {
       const mine = act && (act.k === 'storm' || act.k === 'duel' ? act.p === p || act.ts.includes(p) : act.p === e.src && act.ts.includes(p)), nat = e.nat; add(nat === 'F' ? 'hurt-fire' : nat === 'T' ? 'hurt-bolt' : mine ? (act.k === 'hit' ? HURT[act.w] : BY[act.k]) || 'hurt' : 'hurt', e.ab ? .7 : 1); if (e.n > 1) add('big', Math.min(1.15, .65 + e.n * .15), .02); break; }
     case 'draw': case 'move': for (let i = 0; i < Math.min(3, e.n); i++) add(e.t, 1 - i * .15, i * .09); break;
     case 'discard': for (let i = 0; i < Math.min(3, e.cs.length); i++) add('discard', 1 - i * .15, i * .08); break;
+    case 'verdict': add(e.ok ? 'verdictok' : 'verdictno'); break;
+    case 'as': add('as'); add(e.k === 'hit' ? 'hit-none' : e.k, .7, .16); break;
     case 'contest': add('contest'); if (p === me || e.q === me) add((p === me ? e.r : -e.r) > 0 ? 'cwin' : 'close', 1, .62); break;
     case 'turn': act = null; add(p === me ? 'my' : 'turn'); break;
     case 'debut': add(`sk:${p.h.id}:登场`); break;
