@@ -147,11 +147,12 @@ flowchart LR
 | `server/` | 联机服务，规则在服务器上跑。在 `online` 分支，见[说明](https://github.com/XiaoYueDev/chaodengye/blob/online/server/README.md) |
 | `js/world.js` | 世界观、地图和每名角色的来历 |
 | `js/show.js` | 人物展览：每句歌词的时间、展示谁。还没做进游戏的人也写在这里，显示“待加入游戏” |
+| `js/recap.js` | 对局回顾：打完后算评分、挑出全场高光、把记录剪成镜头，再给出自己的评分和全员数据。数据来自引擎的 `film`（流水账） |
 | `js/art.js`、`js/assets.js`、`art/` | 取图、裁切和图片。`assets.js` 由脚本生成，不要手改 |
 | `js/audio.js`、`js/sounds.js` | 播放、混音，以及每种音效的合成配方，以及对局里哪件事放哪声。`music/table.mp3` 是牌和操作的音效合集，没取到时用合成的；角色招牌声全是合成的。`music/fx.mp3` 是九名角色台面特效里道具的声音 |
 | `js/mouse.js` | 电脑端的五套鼠标样式和点击水波，图案用的时候才画；样式变量 `--cd` 等在 `style.css` 末尾 |
 | `js/battle.js` | 对局配乐：按剩余人数和交锋激烈程度换曲 |
-| `music/` | 六首对局配乐（`harbor` `alley` `mist` `current` `shadows` `surge`）、音效合集 `table` 和 `fx`，和两首歌：主题曲《再借一年》（首页、世界故事），群像曲《同上灯楼》（选角色、角色介绍）。哪一页放哪首在 `js/ui.js` 的 `TUNE` |
+| `music/` | 六首对局配乐（`harbor` `alley` `mist` `current` `shadows` `surge`）、音效合集 `table` 和 `fx`，和三首歌：主题曲《再借一年》（首页、世界故事），群像曲《同上灯楼》（选角色、角色介绍），结算曲《潮退后的早晨》（对局回顾，`dawn`）。哪一页放哪首在 `js/ui.js` 的 `TUNE` |
 | `js/speech.js`、`js/lines.js`、`voice/` | 角色语音：什么时候说哪句、台词表、录音文件。`lines.js` 由脚本生成，不要手改 |
 | `sw.js` | 把图片、脚本这类文件存在浏览器里，再次打开不用重新下载 |
 | `test/` | 规则、自对局、音效、语音、界面五种测试；`online` 分支另有联机房间和联机界面两种 |
