@@ -332,7 +332,7 @@ function logs(back, at) {
   let clipAt = null, i = 0, going = false, t = 0; const halt = () => { going = false; clearTimeout(t); }, box = $('sheet').querySelector('.zbx');
   const draw = () => { const r = clipAt; if (!r) { box.innerHTML = '<p class="znil">还没有可以重演的事。</p>'; $('sheet').querySelector('.zctl0').hidden = true; return; } const n = r.steps.length, st = r.steps[i], h0 = $('sheet').querySelector('.zhd0');
     box.innerHTML = stageHTML(st, true, i && !calm ? r.steps[i - 1].top : 1e9); h0.innerHTML = ''; const up = box.querySelector('.zup'); if (up) h0.append(up); h0.append(box.querySelector('.hl')); $('sheet').querySelector('.zsay').innerHTML = st.txt.map(x => rich(x, true)).join('；');
-    $('z1').textContent = going ? '暂停' : '播放'; $('z1').hidden = i >= n - 1; $('sheet').querySelector('.zctl0').hidden = n < 2; $('z0').disabled = !i; $('z2').disabled = i >= n - 1; $('z3').textContent = `${i + 1} / ${n}`; $('sheet').querySelector('.ztrk i').style.width = (i + 1) / n * 100 + '%'; for (const b of $('lr').querySelectorAll('.zev')) b.setAttribute('aria-pressed', +b.dataset.r === r.id); const z = box.querySelector('.zln.on:not(.ztail)'); if (box.querySelector('.ztail')) box.scrollTop = box.scrollHeight; else if (z) box.scrollTop = z.offsetTop - box.clientHeight / 2; };
+    $('z1').textContent = going ? '暂停' : '播放'; $('z1').hidden = i >= n - 1; $('sheet').querySelector('.zctl0').hidden = n < 2; $('z0').disabled = !i; $('z2').disabled = i >= n - 1; $('z3').textContent = `${i + 1} / ${n}`; $('sheet').querySelector('.ztrk i').style.width = (i + 1) / n * 100 + '%'; for (const b of $('lr').querySelectorAll('.zev')) b.setAttribute('aria-pressed', +b.dataset.r === r.id); const z = box.querySelector('.zln.on:not(.ztail)'); if (box.querySelector('.ztail:not(.zfore)')) box.scrollTop = box.scrollHeight; else if (!z && box.querySelector('.zfore') && !r.steps[i].fin) box.scrollTop = 0; else if (z) box.scrollTop = z.offsetTop - box.clientHeight / 2; };
   const play = () => { halt(); going = true; draw(); const f = () => { if (!box.isConnected || $('modal').hidden) return; if (i >= clipAt.steps.length - 1) { halt(); draw(); return; } i++; draw(); t = setTimeout(f, 900); }; t = setTimeout(f, 900); };
   $('z0').onclick = () => { halt(); i = Math.max(0, i - 1); draw(); }; $('z2').onclick = () => { halt(); i = Math.min(clipAt.steps.length - 1, i + 1); draw(); }; $('z1').onclick = () => { if (going) { halt(); draw(); return; } play(); }; // 停在最后一步，不再给“重播”；想回看就点上一步
   list.onclick = e => { const b = e.target.closest('.zev'); if (!b) return; clipAt = clip.find(r => r.id === +b.dataset.r); i = 0; play(); };
@@ -547,7 +547,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, pace = () =
 /* ---------- 台面 ----------
    一张牌或一个技能是一“幕”：左边是牌，右边每个目标一行，对这个人发生的事依次排在他那一行里。
    幕 = {src 谁, c 牌 | v 视为的牌 | sk 技能（word 技能名）| word 其他, by 牌角上的技能名, ts 目标, tone, head 标题,
-         lanes: Map(人 → {n: [一格…], sum 掉了几点, res: [结果文字, 颜色, 不是本人时写是谁], miss 闪开了, off 被拨雾抵消着}), on 轮到谁, wait: [等谁, 等什么], up 引出这一幕的上一步, say 刚插进来的技能, fin 结算完, done 结果}
+         lanes: Map(人 → {n: [一格…], sum 掉了几点, res: [结果文字, 颜色, 不是本人时写是谁], miss 闪开了, off 被拨雾抵消着}), on 轮到谁, wait: [等谁, 等什么], up 引出这一幕的上一步, pre 轮到目标之前发动的技能（爆弹……），人 → 一行，标“结算前”；early 还没轮到目标, say 刚插进来的技能, fin 结算完, done 结果}
    一格 = {p 谁, c 牌 kind 当哪种牌 x 几张 | v 视为的牌 | sk 技能 | eq 装备 | no 没出什么 | hp: [文字, 颜色] | pick 选了什么, eff 箭头上的字, after 接在结果后面}
    now 是正显示的一幕；acts 是没结算完的牌，最里面的在最后，中途插进别的牌或技能，靠它回得来 */
 let now = null, acts = [], castBy = null, lastSk = null, reel = null, reels = [], heard = 0, beat = CD.beat(), arrows = new Map(), cardEl = new Map(), from = null; // castBy：正在发动的主动技；lastSk：刚发动的技能，视为使用的牌要标上它；reel、reels：正在记的一段回放和全部回放；heard：回放已经记到第几条记录；from：自己刚打出的牌原来的位置
@@ -567,33 +567,44 @@ const led = p => !!(now && now.sk && !now.fin && (now.src === p || now.lanes.has
 const lane = () => ({n: [], sum: 0, res: null, miss: false, off: false});
 /* 记下现在的样子，回放用。记录里新写的几句话当作这一步的说明 */
 function snap() {
-  if (!now || !reel) return; const l = G.logs, txt = []; for (let i = Math.min(heard, l.length); i < l.length; i++) if (l[i].cls !== 'why') txt.push(l[i].s); heard = l.length; const s = {...now, lanes: new Map([...now.lanes].map(([p, x]) => [p, {...x, n: x.n.slice()}])), wait: null, txt, top: add.n};
+  if (!now || !reel) return; const l = G.logs, txt = []; for (let i = Math.min(heard, l.length); i < l.length; i++) if (l[i].cls !== 'why') txt.push(l[i].s); heard = l.length; const cp = m => new Map([...m].map(([p, x]) => [p, {...x, n: x.n.slice()}])), s = {...now, lanes: cp(now.lanes), pre: now.pre && cp(now.pre), wait: null, txt, top: add.n};
   reel.step = stepNo(); if (reel.steps.length === 1 && reel.steps[0].cast) reel.steps.pop(); reel.steps.push(s);
 }
 /* 这件事写在谁那一行：正轮到谁就写谁，否则写他自己的，只有一行就写那一行 */
 const own1 = (f, p) => { if (!f.lanes.has(p)) f.lanes.set(p, lane()); return f.lanes.get(p); }; /* 整张牌结算完以后（f.main 里是各个目标的行），发动技能的人各开一行，引出的结果跟着最近那一行 */
 const row = (f, p) => { if (f.main) return f.lanes.get(p) || [...f.lanes.values()].pop() || own1(f, p); if (f.on && f.lanes.has(f.on)) return f.lanes.get(f.on); if (f.lanes.has(p)) return f.lanes.get(p); if (f.lanes.size === 1) return [...f.lanes.values()][0]; if (!f.lanes.size || f.sk && !f.fin) { f.lanes.set(p, lane()); return f.lanes.get(p); } return null; }; // 技能牵连到不在场上的人，给他补一行，不能丢
-function add(f, p, n) { if (f.main && n.sk) own1(f, p); const l = row(f, p); if (!l) return; const o = {p, eff: '', ...n, id: ++add.n}; if (l.res) o.after = true; l.n.push(o); } add.n = 0;
+/* 牌刚打出、还没轮到目标时发动的技能（踩中“弹”的是用牌的人，不是目标）：单独一行，不混进目标的结算。返回该写的那一行；该照常写进目标那行就返回空 */
+function lead(f, p, sk, ts = [], hp) {
+  if (!f.early || f.on || f.main) return null; const mine = p === f.src, few = f.lanes.size < 2;
+  if (sk) { f.tie = false; if (mine && !f.cur && (few || ts.some(t => f.lanes.has(t)))) { f.tie = true; return null; } if (mine && f.cur) return f.cur; } // tie：用牌的人自己的技能，写在目标那行
+  else { if (f.tie) return null; if (f.cur) return f.cur; if (hp ? f.lanes.has(p) || few : mine && few) return null; }
+  f.pre ||= new Map(); if (!f.pre.has(p)) f.pre.set(p, lane()); return f.cur = f.pre.get(p);
+}
+const tack = (l, n) => l.n.push({eff: '', ...n, after: l.n.some(x => x.after) || !!n.after, id: ++add.n});
+function add(f, p, n) { const z = lead(f, p, !!n.sk); if (z) { tack(z, {p, ...n, eff: ''}); return; } if (f.main && n.sk) own1(f, p); const l = row(f, p); if (!l) return; const o = {p, eff: '', ...n, id: ++add.n}; if (l.res) o.after = true; l.n.push(o); } add.n = 0;
 /* 掉体力、回复、摸牌这类结果：本人有自己的一行就写成那一行的结果，否则接一格小头像 */
 /* keep：累计的结果（掉了几点、弃了几张）只改自己原来那格，写那格开头的字；前面已有别的结果就接在后面 */
 function gain(f, p, s, tone, keep) {
+  const z = lead(f, p, false, [], true); if (z) { const n = keep && z.n.find(n => n.hp && n.p === p && n.hp[0].startsWith(keep)); if (n) n.hp = [s, tone]; else tack(z, {p, hp: [s, tone], after: true}); return; }
   const own = f.lanes.get(p) || (f.lanes.size ? null : row(f, p)); if (own && (!own.res || keep && own.res[0].startsWith(keep) && !own.res[2])) { own.res = [s, tone]; own.fresh = ++add.n; return; }
   if (own && keep) { const n = own.n.find(n => n.hp && n.p === p && n.hp[0].startsWith(keep)); if (n) { n.hp = [s, tone]; return; } } const l = own || row(f, p); if (!l) return;
   if (!own && !l.res && tone === 'harm' && f.src === p && f.lanes.size === 1) { l.res = [s, tone, p]; l.fresh = ++add.n; return; } l.n.push({p, hp: [s, tone], eff: '', after: true, id: ++add.n});
 }
-/* 轮到下一个人，或整张牌结算完：上一行没有结果的，补上“躲开”“没事” */
-const settle = f => { for (const [p, l] of f.main || f.lanes) if (!l.res && (f.fin || p !== f.on)) { if (l.miss) l.res = ['躲开', 'gold']; else if (/^(din|tide)$/.test(f.k) && l.n.length) l.res = ['没事', 'gold']; } };
+/* 轮到下一个人，或整张牌结算完：上一行没有结果的，补上“躲开”“没事”。还没轮到的人不写 */
+const settle = f => { for (const [p, l] of f.main || f.lanes) if (!l.res && (f.fin || p !== f.on)) { if (l.miss) l.res = ['躲开', 'gold']; else if (/^(din|tide)$/.test(f.k) && l.been && l.n.length) l.res = ['没事', 'gold']; } };
 /* 一句话的结果：骆七、石拱各 −1，其余五人没事 */
-function outcome(f) {
-  if (f.main) return [outcome({...f, lanes: f.main, main: null}), outcome({...f, main: null})].filter(Boolean).join('；');
-  const by = new Map(), all = f.lanes.size; for (const [p, l] of f.lanes) { const r = l.res || (l.miss ? ['躲开', 'gold'] : null); if (!r) continue; const k = [r[0], ...r[2] ? [] : l.n.filter(n => n.hp && n.p === p).map(n => n.hp[0])].join('、') + '|' + r[1]; by.set(k, (by.get(k) || []).concat(r[2] || p)); }
+const foreSay = f => { const by = new Map(); for (const l of f.pre?.values() || []) for (const n of l.n) if (n.hp) by.set(n.p, (by.get(n.p) || []).concat(n.hp[0])); return [...by].map(([p, l]) => `${nm(p)} ${l.join('、')}`).join('，'); }; // 结算前那几行的结果
+const outcome = f => [foreSay(f), result1(f)].filter(Boolean).join('；');
+function result1(f) {
+  if (f.main) return [result1({...f, lanes: f.main, main: null}), result1({...f, main: null})].filter(Boolean).join('；');
+  const by = new Map(), all = f.lanes.size; for (const [p, l] of f.lanes) { const r = l.res || (l.miss ? ['躲开', 'gold'] : null); if (!r) continue; const own = r[2] ? [] : l.n.filter(n => n.hp && n.p === p).map(n => n.hp), k = [r[0], ...own.map(h => h[0])].join('、') + '|' + (own.some(h => h[1] === 'harm') ? 'harm' : r[1]); by.set(k, (by.get(k) || []).concat(r[2] || p)); }
   for (const [p, l] of f.lanes) for (const n of l.n) if (n.hp && (n.p !== p || l.res?.[2]) && (n.hp[1] === 'harm' || all <= 3)) { const k = n.hp.join('|'); by.set(k, (by.get(k) || []).concat(n.p)); }
   if (!by.size) return ''; const say = [], calmly = []; for (const [k, l] of by) { const [s, t] = k.split('|'); if (all > 3 && t !== 'harm') calmly.push(...l); else say.push(`${l.map(nm).join('、')}${l.length > 1 && t === 'harm' ? '各 ' : ' '}${s}`); }
   if (calmly.length) { const same = [...by].filter(([k]) => !k.endsWith('|harm')); say.push(`${say.length ? `其余 ${calmly.length} 人` : calmly.length === all ? '全员' : `${calmly.length} 人`}${same.length === 1 ? same[0][0].split('|')[0] : '没事'}`); } return say.join('，');
 }
 /* 开市那排牌只写谁拿走了哪张；技能亮出的牌（二天、流影、仆从）后面还有结果，照记 */
 const shelf = f => f.pool && !f.sk;
-const finish = f => { f.fin = true; f.on = null; f.wait = null; settle(f); f.done = outcome(f); f.say = ''; };
+const finish = f => { f.fin = true; f.early = false; f.on = null; f.wait = null; settle(f); f.done = outcome(f); f.say = ''; };
 /* 点数后面的字：拨雾一张张互相抵消 */
 const CLEAR = ['抵消', '反制', '再抵消', '再反制', '又抵消', '又反制'];
 
@@ -628,7 +639,7 @@ function stage(e) {
     const k = e.kind || e.k, K = KINDS[k], v = e.t === 'virtual'; let by = e.by || (castBy && castBy.p === p ? castBy.n : ''); if (v && lastSk && lastSk.p === p) by = lastSk.n; const card = v || e.all ? {v: k, by, ...(v ? {tg: '视为使用'} : turned(e))} : {c: e.c, kind: k, by: e.by, ...turned({...e, kind: k})};
     if (live && !v && !(top && !top.f)) { now = live; add(live, p, {...card, eff: p === e.ts[0] ? '自救' : '来救'}); } // 濒死时的暖汤：不另开一幕
     else if (b && ts.length === 1 && b.on === ts[0] && b.src === p && (k === 'hit') === (b.k === 'hit')) { add(b, p, {...card, eff: '指定'}); b.lanes.get(b.on).miss = false; now = b; if (v) acts.push({f: b, same: true}); else Object.assign(top, {f: b, same: true}); } // 追着同一个人再来一张：接在同一行
-    else { if (b) add(b, p, {...card, eff: ts.length === 1 ? '对' + nm(ts[0]) : ''}); f = open({src: p, ...(v || e.all ? {v: k, nat: v && e.nat} : {c: e.c}), k, by, ts, tone: tone(k), head: `${who(p)}${ts.length ? ` 对 ${many(ts)}` : ''} ${K.type === 'e' ? '装备' : '使用'}${e.all ? `${e.all} 张牌当` : !v && k !== e.c.k ? `${kn(e.c.k)}当` : ''}${v && e.nat ? CD.NAT[e.nat] : ''}${kn(k)}`}, b || (led(p) && (now.ts.length || [...now.lanes.values()].some(l => l.n.length)) ? now : null)); if (v) acts.push({f}); else if (top && !top.f) top.f = f; }
+    else { if (b) add(b, p, {...card, eff: ts.length === 1 ? '对' + nm(ts[0]) : ''}); f = open({src: p, ...(v || e.all ? {v: k, nat: v && e.nat} : {c: e.c}), k, by, ts, tone: tone(k), head: `${who(p)}${ts.length ? ` 对 ${many(ts)}` : ''} ${K.type === 'e' ? '装备' : '使用'}${e.all ? `${e.all} 张牌当` : !v && k !== e.c.k ? `${kn(e.c.k)}当` : ''}${v && e.nat ? CD.NAT[e.nat] : ''}${kn(k)}`}, b || (led(p) && (now.ts.length || [...now.lanes.values()].some(l => l.n.length)) ? now : null)); f.early = true; if (v) acts.push({f}); else if (top && !top.f) top.f = f; }
   }
   else if (e.t === 'use') { f = back(); if (!f) f = open({src: p, c: e.c, by: e.by, ts: [], tone: 'gold', head: `${who(p)} 打出${kn(e.kind)}`}); else { const l = row(f, p), n = {...(e.all ? {v: e.kind} : {c: e.c}), kind: e.kind, by: e.by, ...turned(e, true)}; f.wait = null;
     if (e.kind === 'clear') { const q = f.on || f.ts[0] || f.src; if (l) { const i = l.n.filter(x => x.kind === 'clear').length; l.off = !l.off; n.eff = CLEAR[Math.min(i, 5)]; } if (f.pool) f.say = `${nm(p)}打出${kn('clear')}，${!l || l.off ? '抵消' : '反制'}（${nm(q)}那一份）`; } else n.eff = e.kind === 'dodge' ? '抵消' : /^(duel|din)$/.test(f.k) ? '应对' : '';
@@ -636,11 +647,12 @@ function stage(e) {
   else if (e.t === 'cast' || e.t === 'skill' || e.t === 'note') { // cast：刚点下技能，还在选牌选人；skill：选完了；note：自己起作用的技能
     const say = `${nm(p)}「${e.n}」${e.txt ? '：' + e.txt : ''}`; if (e.t !== 'note') lastSk = {p, n: e.n};
     if (e.t === 'cast') { reel = null; castBy = null; f = open({src: p, word: e.n, sk: true, cast: true, ts: [], tone: 'gold', head: `${who(p)} 发动「${e.n}」`}); castBy = {p, n: e.n}; }
-    else if (b && ts.every(t => b.lanes.has(t) || b.main?.has(t) || t === b.src)) { now = b; if (b.main) own1(b, p); const l = b.on ? null : [p, ...ts].find(t => b.lanes.has(t)); const o = {sk: e.n}; if (l) { const r = b.lanes.get(l); r.n.push({p, eff: '', ...o, after: !!r.res, id: ++add.n}); } else add(b, p, o); if (e.c) add(b, p, {c: e.c, tg: kept(e)}); b.say = say; }
+    else if (b && ts.every(t => b.lanes.has(t) || b.main?.has(t) || t === b.src)) { now = b; if (b.main) own1(b, p); const z = lead(b, p, true, ts), l = b.on || z ? null : [p, ...ts].find(t => b.lanes.has(t)); const o = {sk: e.n}; if (z) tack(z, {p, ...o}); else if (l) { const r = b.lanes.get(l); r.n.push({p, eff: '', ...o, after: !!r.res, id: ++add.n}); } else add(b, p, o); if (e.c) add(b, p, {c: e.c, tg: kept(e)}); b.say = say; }
     else if (!b && castBy && e.t === 'note' && live && live.sk && !live.cast && live.src === p && live.word !== e.n) { now = live; add(live, p, {sk: e.n}); } // 主动技做到一半，自己的锁定技起作用：接在后面，不另开一幕
     else if (!b && now && now.sk && !now.fin && now.word === e.n && now.src === p && !now.cast) { for (const t of ts) if (!now.lanes.has(t)) now.lanes.set(t, lane()); now.ts = [...now.lanes.keys()].filter(t => t !== p); if (ts.length === 1) now.on = ts[0]; now.say = e.txt ? say : ''; }
     else { if (b) add(b, p, {sk: e.n}); if (!b && !castBy) reel = null; f = open({src: p, word: e.n, sk: true, c2: e.c, ts, tone: 'gold', head: `${who(p)}${ts.length ? ` 对 ${many(ts)}` : ''} ${e.t === 'note' ? '' : '发动'}「${e.n}」${e.txt ? `<small>${e.txt}</small>` : ''}`}); if (!b && castBy && old && old.sk && !old.cast && !old.fin) f.up = plain(old.head) + (outcome(old) ? '：' + outcome(old) : ''), f.upp = old.src; if (e.c) add(f, p, {c: e.c, tg: kept(e)}); } }
-  else if (e.t === 'at') { f = back(); if (!f || f.pool) return; if (!f.lanes.has(p)) { f.lanes.set(p, lane()); f.ts = f.ts.concat(p); } if (f.on === p && f.lanes.get(p).n.length) return; f.on = p; settle(f); if (f.lanes.size === 1) return; paint(); return; }
+  else if (e.t === 'aim') { if (top && top.f && !top.same) top.f.early = false; return; }
+  else if (e.t === 'at') { f = back(); if (!f || f.pool) return; f.early = false; if (!f.lanes.has(p)) { f.lanes.set(p, lane()); f.ts = f.ts.concat(p); } f.lanes.get(p).been = true; if (f.on === p && f.lanes.get(p).n.length) return; f.on = p; settle(f); if (f.lanes.size === 1) return; paint(); return; }
   else if (e.t === 'none') { f = back(); if (!f || f.pool) return; f.wait = null; add(f, p, {no: e.mute ? '不能响应' : `没出${KINDS[e.k].n}`, eff: f.k === 'duel' ? '输了' : '命中'}); }
   else if (e.t === 'gear') { f = back(); if (!f) return; if (e.to && !f.on) { f.lanes.get(e.to)?.n.push({p, eq: e.k, eff: '', id: ++add.n}); } else add(f, p, {eq: e.k, tg: {sabre: '追击', axe: '强中', frost: '改弃牌', maul: '伤害 +1', bow: '弃信物'}[e.k] || ''}); if (f.on && f.lanes.get(f.on).miss && /^(axe|sabre)$/.test(e.k)) f.lanes.get(f.on).miss = false; }
   else if (e.t === 'pick') { f = live; if (!f) return; add(f, p, {pick: e.txt}); f.say = `${nm(p)}选：${e.txt}`; }
@@ -661,7 +673,7 @@ function stage(e) {
   else if (e.t === 'contest') { f = live || open({src: p, word: '拼点', ts: [e.q], tone: 'gold', head: ''}); now = f; f.head = `${who(p)} 与 ${who(e.q)} 拼点`; add(f, e.q, {p, c: e.a, tg: '拼点', eff: '比大小'}); add(f, e.q, {p: e.q, c: e.b, tg: '拼点'}); const l = row(f, e.q); if (l && !l.res) { l.res = [e.r ? '赢' : '平', e.r ? 'help' : 'gold', e.r > 0 ? p : e.q]; l.fresh = ++add.n; } }
   else if (e.t === 'dmg') {
     f = e.card && b && b.lanes.size ? back() : live; if (!f) { const s = e.src && e.src !== p ? e.src : null; reel = null; f = open({src: s || p, ts: s ? [p] : [], tone: 'harm', word: '伤害', head: s ? `${who(s)} 对 ${who(p)} 造成伤害` : `${who(p)} ${e.lose ? '失去体力' : '受到伤害'}`}); } now = f;
-    const own = f.lanes.get(p) || (f.lanes.size ? null : row(f, p)); if (e.via && !own) add(f, p, {eq: 'cable', eff: ''}); if (own) { own.sum += e.n; gain(f, p, '−' + own.sum, 'harm', '−'); } else gain(f, p, '−' + e.n, 'harm'); if (e.via) f.say = `伤害沿${kn('cable')}传到${nm(p)}`; hurt(p); float(p, '−' + e.n, 'harm'); }
+    const own = lead(f, p, false, [], true) ? null : f.lanes.get(p) || (f.lanes.size ? null : row(f, p)); if (e.via && !own) add(f, p, {eq: 'cable', eff: ''}); if (own) { own.sum += e.n; gain(f, p, '−' + own.sum, 'harm', '−'); } else gain(f, p, '−' + e.n, 'harm'); if (e.via) f.say = `伤害沿${kn('cable')}传到${nm(p)}`; hurt(p); float(p, '−' + e.n, 'harm'); }
   else if (e.t === 'heal' || e.t === 'shield') { const s = (e.t === 'heal' ? '+' : '护盾 +') + e.n; float(p, s, 'help'); if (live && !shelf(live)) { now = live; gain(live, p, s, 'help'); } }
   else if (e.t === 'block') { float(p, '无效', 'gold'); f = back(); if (f && !f.pool) { if (KINDS[e.k] && e.k !== 'clear') add(f, p, {eq: e.k, eff: '无效'}); gain(f, p, '无效', e.k === 'clear' ? 'help' : 'gold'); } }
   else if (e.t === 'miss') { float(p, '闪开', 'gold'); f = back(); const l = f && row(f, p); if (l) { l.miss = true; l.fresh = ++add.n; } }
@@ -709,12 +721,13 @@ function chain(st, p, last) {
 }
 /* list 为真是回放：不收小格，每人一行，放不下就换行。last：编号比它大的是这一步新添的 */
 function stageHTML(st, list, last = 1e9, fresh = false) {
+  const show = st.pre && (list || st.early), heads = show ? [...st.pre].map(([p, l]) => `<div class="zln on ztail zfore">${face2(p)}<em class="zaf">结算前</em><div class="zch">${chain({...st, lanes: st.pre, on: null, wait: null}, p, last)}</div></div>`).join('') : '', folded = st.pre && !show && !st.done ? foreSay(st) : ''; // 台面上轮到目标以后，结算前那几行收成顶上一条
   const tails = st.main && st.lanes.size ? [...st.lanes].map(([p]) => `<div class="zln on ztail">${face2(p)}<em class="zaf">结算后</em><div class="zch">${chain(st, p, last)}</div></div>`).join('') : ''; if (st.main) st = {...st, lanes: st.main, on: null, wait: null};
-  const ps = [...st.lanes.keys()], big = ps.length > 3 && !list, solo = ps.length === 1 && !list && !tails, L = p => st.lanes.get(p), cls = p => `${st.on === p ? ' on' : ''}${laneRes(L(p)) && st.on !== p ? ' zold2' : ''}`, on = st.on && st.lanes.has(st.on) ? st.on : null;
-  const opened = big && on && wide(st, on), up = st.say || st.up, bare = !ps.length || st.pool, lone = ps.length === 1 && ps[0] === st.src;
-  const head = st.done ? `${st.done}` : st.head, body = st.pool ? `<div class="rw pool">${list ? '' : srcCard(st)}<span class="pcs">${st.pool.map(pcell).join('')}</span></div>${list && st.sk && ps.length ? `<div class="zlns">${ps.map(p => `<div class="zln">${face2(p)}<div class="zch">${chain(st, p, last)}</div></div>`).join('')}</div>` : ''}` : `<div class="zbd${bare ? ' zbare' : ''}"><svg class="zfan" preserveAspectRatio="none" aria-hidden="true"></svg><div class="zsr"><span class="av" data-i="${st.src.i}">${fc(st.src)}<em>${nm(st.src)}</em></span><span class="zsc">${st.sk ? '' : face(st.src, 'zsrc0')}${srcCard(st)}</span></div>${bare ? '' : big ? `<div class="zmw${opened ? ' zopen' : ''}${opened && fresh === 2 ? ' zopnew' : ''}"><div class="ztl" style="--n:${ps.length}">${ps.map(p => { const l = L(p), n = l.n.length; return `<div class="zti${cls(p)}">${face2(p)}${opened ? '' : `<span class="zst">${n ? node(l.n[n - 1], last, p) : ''}${n > 1 ? `<u class="zct">${n} 步</u>` : ''}${st.on === p && st.wait ? waiting(st) : ''}</span>`}${opened && p === on && !laneRes(l, asks(st, p)) ? `<span class="zrz zsta">${l.n[n - 1].eff || '…'}</span>` : rez(l, last, asks(st, p))}</div>`; }).join('')}</div>${opened ? `<div class="zln on" style="--at:${(ps.indexOf(on) + .5) / ps.length * 100}%">${face2(on)}<div class="zch">${chain(st, on, last)}</div></div>` : ''}${tails}</div>`
-    : `<div class="zlns">${ps.map(p => `<div class="zln${cls(p)}">${lone && !list ? '' : face2(p)}<div class="zch">${chain(st, p, last)}</div></div>`).join('')}${tails}</div>`}</div>`;
-  return `<div class="play2 ${st.tone}0${big ? ' zmany' : ''}${solo ? ' zsolo' : ''}${fresh === true ? ' zfresh' : ''}${st.done ? ' zend' : ''}">${up ? `<div class="zup">${st.say ? '' : face(st.upp || st.src)}<span>${up}</span></div>` : ''}<p class="hl ${st.done ? 'res0' : st.tone}">${head}</p>${body}</div>`;
+  const ps = [...st.lanes.keys()], big = ps.length > 3 && !list, solo = ps.length === 1 && !list && !tails && !heads, L = p => st.lanes.get(p), cls = p => `${st.on === p ? ' on' : ''}${laneRes(L(p)) && st.on !== p ? ' zold2' : ''}`, on = st.on && st.lanes.has(st.on) ? st.on : null;
+  const opened = big && on && wide(st, on), up = st.say || (folded ? `${[...st.pre].map(([p, l]) => l.n.filter(n => n.sk).map(n => `${nm(p)}「${n.sk}」`).join('')).join('')}：${folded}` : st.up), bare = !ps.length && !heads || st.pool, lone = ps.length === 1 && ps[0] === st.src;
+  const head = st.done ? `${st.done}` : st.head, body = st.pool ? `<div class="rw pool">${list ? '' : srcCard(st)}<span class="pcs">${st.pool.map(pcell).join('')}</span></div>${heads ? `<div class="zlns">${heads}</div>` : ''}${list && st.sk && ps.length ? `<div class="zlns">${ps.map(p => `<div class="zln">${face2(p)}<div class="zch">${chain(st, p, last)}</div></div>`).join('')}</div>` : ''}` : `<div class="zbd${bare ? ' zbare' : ''}"><svg class="zfan" preserveAspectRatio="none" aria-hidden="true"></svg><div class="zsr"><span class="av" data-i="${st.src.i}">${fc(st.src)}<em>${nm(st.src)}</em></span><span class="zsc">${st.sk ? '' : face(st.src, 'zsrc0')}${srcCard(st)}</span></div>${bare ? '' : big ? `<div class="zmw${opened ? ' zopen' : ''}${opened && fresh === 2 ? ' zopnew' : ''}">${heads}<div class="ztl" style="--n:${ps.length}">${ps.map(p => { const l = L(p), n = l.n.length; return `<div class="zti${cls(p)}">${face2(p)}${opened ? '' : `<span class="zst">${n ? node(l.n[n - 1], last, p) : ''}${n > 1 ? `<u class="zct">${n} 步</u>` : ''}${st.on === p && st.wait ? waiting(st) : ''}</span>`}${opened && p === on && !laneRes(l, asks(st, p)) ? `<span class="zrz zsta">${l.n[n - 1].eff || '…'}</span>` : rez(l, last, asks(st, p))}</div>`; }).join('')}</div>${opened ? `<div class="zln on" style="--at:${(ps.indexOf(on) + .5) / ps.length * 100}%">${face2(on)}<div class="zch">${chain(st, on, last)}</div></div>` : ''}${tails}</div>`
+    : `<div class="zlns">${heads}${ps.map(p => `<div class="zln${cls(p)}">${lone && !list ? '' : face2(p)}<div class="zch">${chain(st, p, last)}</div></div>`).join('')}${tails}</div>`}</div>`;
+  return `<div class="play2 ${st.tone}0${big ? ' zmany' : ''}${solo ? ' zsolo' : ''}${fresh === true ? ' zfresh' : ''}${st.done ? ' zend' : ''}">${up ? `<div class="zup">${st.say ? '' : face(folded ? [...st.pre.keys()][0] : st.upp || st.src)}<span>${up}</span></div>` : ''}<p class="hl ${st.done ? 'res0' : st.tone}">${head}</p>${body}</div>`;
 }
 /* 从牌分到各行的线；四人以上只画一个箭头 */
 function fork(root) {
