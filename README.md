@@ -153,6 +153,7 @@ flowchart LR
 | `js/heroes.js` | 所有角色和技能，写法见[技能怎么写](docs/技能钩子.md) |
 | `js/ui.js`、`style.css` | 界面，包括台面演示、事件回放和走势图 |
 | `js/net.js`、`js/online.js` | 联机：谁能看到什么、建房和重连的界面。在 `online` 分支 |
+| `js/account.js`、`server/store.js`、`server/api.js` | 联机账号：游客号、注册登录、主页，战绩存在服务器上。在 `online` 分支 |
 | `server/` | 联机服务，规则在服务器上跑。在 `online` 分支，见[说明](https://github.com/XiaoYueDev/chaodengye/blob/online/server/README.md) |
 | `js/world.js` | 世界观、地图和每名角色的来历 |
 | `js/show.js` | 人物展览：每句歌词的时间、展示谁。还没做进游戏的人也写在这里，显示“待加入游戏” |
