@@ -120,7 +120,7 @@ const SPEAR = {id: 'spear', n: '并蒂枪', tag: '装备', d: CD.KINDS.spear.d, 
 const SCOUT = CD.SCOUT = {id: 'scout', n: '明察', tag: '触发', d: '开局时，你可以查看一名角色是否为熄灯客，其他玩家也能看到结果。',
   async start(G, p) {
     p.sk = p.sk.filter(s => s !== this); const t = await G.chooseTarget(p, '「明察」：查看谁是不是熄灯客？所有人都会看到结果。', G.others(p), l => l[G.R() * l.length | 0], true); if (!t) return;
-    await G.skill(p, '明察', '', [t]); const yes = t.role === 'snuff'; if (yes) t.shown = true; else t.m.safe = 1;
+    await G.skill(p, '明察', '', [t]); const yes = t.role === 'snuff'; if (yes) { t.shown = true; G.feat(p, 'scout'); } else t.m.safe = 1;
     G.log(`${G.nm(t)}${yes ? '是' : '不是'}熄灯客`); await G.ev('scout', {p, to: t, yes});
   }};
 /* 「临卦」：身上有没有正在起作用的“卦”，hot 为真问红的，否则问黑的。放“卦”的人出局或技能失效就不算 */
@@ -169,7 +169,7 @@ class Game {
         v: {}, r: {}, t: {}, m: {}, human: i === o.human, dealt: 0, kills: 0};
     });
     if (o.scout !== false && this.ps.length === 8) this.ps.find(p => p.role === 'keeper').sk.unshift(SCOUT);
-    this.clue = this.ps.map(() => [0, 0, 0]); this.clueN = 0;   // 公开行为留下的线索：每人三个分，像熄灯客、像护灯使、像独行者
+    this.feats = this.ps.map(() => ({})); this.clue = this.ps.map(() => [0, 0, 0]); this.clueN = 0;   // 公开行为留下的线索：每人三个分，像熄灯客、像护灯使、像独行者
   }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.R() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
   /* 一条记录。step 相同的是同一步（一次出牌、一次发动技能、一个阶段）引出的，界面按它归成一组；d 是画时间线要用的数据，人一律写座位号 */
@@ -253,6 +253,8 @@ class Game {
   any(p, h, ...a) { for (const s of p.sk) if (s[h] && this.works(p, s, h)) { const x = s[h](this, p, ...a); if (x) return x; } return null; }
   sum(p, h, ...a) { let r = 0; for (const s of p.sk) if (s[h] && this.works(p, s, h)) r += s[h](this, p, ...a) || 0; return r; }
   has(p, id) { return p.sk.some(s => s.id === id); }
+  /* 成就要的局内细节：记在座位上，打完写进战绩的 flags（js/career.js）。只给战绩用，联机时不发给任何人 */
+  feat(p, k, n = 1) { const f = this.feats[p.i]; if (f && n > 0) f[k] = (f[k] || 0) + n; }
   /* big：这次发动要演全屏特效。限定技发动写 'once'，觉醒写 'wake'，使命成功写 'won'，失败写 'lost'；之后跟着起作用的几次不写 */
   async skill(p, n, txt, ts, big) { this.log(`${this.nm(p)}发动「${n}」${txt ? '：' + txt : ''}`, 'sk', {p: p.i, sk: n, to: (ts || []).map(t => t.i)}); await this.ev('skill', {p, n, txt: txt || '', ts: ts || [], ...(big ? {big} : {})}); }
   /* 自己起作用、不用问也不记一条“发动”的技能（锁定技、放牌、加标记）：只让台面显示一下。c 是相关的牌 */
@@ -459,7 +461,7 @@ class Game {
   async finish(p, cs, x) { let l = []; for (const c of cs) if (!(p.alive && !this.over && await this.anyA(p, 'keepCard', c))) l.push(c); l = await this.shelve(p, l, x); this.disc.push(...l); return l; }
   async shelve(p, cs, x) { for (const q of this.order(this.cur?.alive ? this.cur : p)) for (const s of q.sk.slice()) if (s.shelve && cs.length && q.alive && !this.over && this.works(q, s)) { const got = await s.shelve(this, q, p, cs, x); if (got) cs = cs.filter(c => !got.includes(c)); } return cs; }
   async die(t, src) {
-    t.alive = false; t.shown = true; t.hp = 0; if (src && src !== t) src.kills++;
+    t.alive = false; t.shown = true; t.hp = 0; if (src && src !== t) { src.kills++; if (src.veil) this.feat(src, 'veil'); }
     this.log(`${this.nm(t)}出局，身份是${CD.ROLES[t.role].n}`, 'die', {to: t.i, by: src ? src.i : -1});
     t.hadMech = this.mech(t).length > 0; const cs = this.zone(t); t.hand = []; t.eq = {w: null, a: null, p: null, m: null}; t.judge = []; t.link = false; this.bin(...cs);
     this.clearPiles(t);

@@ -2,7 +2,12 @@
 'use strict';
 const CD = window.CD, {KINDS, ROLES, HEROES, HERO_IDS, ART, AUDIO: SND, SPEECH: VO, SUITS, num} = CD, $ = id => document.getElementById(id);
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem('cdy-' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cdy-' + k, JSON.stringify(v)); } catch (e) { /* 无痕模式下不保存 */ } }};
-const opt = store.get('opt', {n: 8, hard: '', role: '', speed: 1, sound: true}); SND.set(opt.sound); for (const [k, v] of [['music', .7], ['fx', .7], ['voice', .8]]) SND.level(k, opt[k] ?? v); const rec = store.get('rec', {});
+const opt = store.get('opt', {n: 8, hard: '', role: '', speed: 1, sound: true}); SND.set(opt.sound); for (const [k, v] of [['music', .7], ['fx', .7], ['voice', .8]]) SND.level(k, opt[k] ?? v);
+/* 单人版的生涯存档（js/career.js）。rec 是旧版只记场次的那份，头一回打开时并进来，旧的留着不动。读不懂的存档另存一份，不直接盖掉 */
+const CR = CD.CAREER, loadLife = () => { const s = store.get('save', null), D = s && CR.clean(s); if (D) return D; if (s) store.set('save-bad', s); const N = CR.fresh(); CR.adopt(N, store.get('rec', null)); store.set('save', N); return N; };
+let life = loadLife(); const keepLife = D => { life = D; store.set('save', D); };
+/* 一局打完当场记下，离开得再快也不丢。先重新读一遍存档：别的标签页可能也在玩 */
+function book(g) { if (g.booked || g.over.side === 'none') return; life = loadLife(); const r = CR.record(g, me.i, {mode: 'solo', llm: !!g.llm}); g.booked = {...CR.add(life, r), r}; keepLife(life); }
 const SPEED = [['慢速', 1.5], ['中速', 1], ['快速', .4]];
 let G = null, me = null, req = null, sel = null, seats = [], auto = false, skipAll = false, guess = {}, tagged = new Set(); /* tagged：已经自动标过“熄”的座位 */ const mute = new WeakSet(); /* 点过“这张锦囊不再问”的那几轮拨雾询问 */
 const FAC = CD.FAC, natIcon = c => c.nat ? `<em class="nat ${c.nat}">${CD.NAT[c.nat]}</em>` : c.gift ? '<em class="nat G">赠</em>' : '';
@@ -96,7 +101,7 @@ addEventListener('load', () => {
 const aim = r => { $('aim').innerHTML = r ? `<b>${ROLES[r].n}</b>${ROLES[r].goal}` : '<b>随机</b>开局发一个身份，只有掌灯人公开'; };
 function home() {
   VO.stop();
-  show('home'); sky(0); const w = rec.w || 0, n = rec.n || 0; $('rec').hidden = !n; $('rec').innerHTML = `${n} 局 <b>${w}</b> 胜`; $('btnRules').classList.toggle('new', !n); setBtns();
+  show('home'); sky(0); const {w, n} = life.totals; $('rec').hidden = !n; $('rec').innerHTML = `${n} 局 <b>${w}</b> 胜`; $('btnRules').classList.toggle('new', !n); setBtns();
   for (const [id, k] of [['optN', 'n'], ['optH', 'hard'], ['optR', 'role']]) for (const b of $(id).children) { const v = k === 'n' ? +b.dataset.v : b.dataset.v; b.className = v === opt[k] ? 'on' : ''; b.setAttribute('aria-pressed', v === opt[k]); b.onclick = () => { opt[k] = v; store.set('opt', opt); home(); };
     if (k === 'role') { b.lastChild.textContent = v ? `${CD.SETUPS[opt.n].filter(x => x === v).length} 名` : '都可能'; b.onpointerenter = e => { if (e.pointerType === 'mouse') aim(v); }; b.onpointerleave = () => aim(opt.role); } }
   aim(opt.role);
@@ -120,7 +125,7 @@ const noUse = k => !all && deal && deal.roles[0] !== 'keeper' && k.tag === '掌�
 const seatRow = (at, n) => `<div class="no" data-no="${at}"><p>你是<b>${at} 号位</b></p><span class="nos" aria-hidden="true">${Array.from({length: n}, (_, i) => `<i class="${i + 1 === at ? 'on' : ''}">${i ? i + 1 : mark('keeper')}</i>`).join('')}</span></div>`;
 function reveal(role, n) {
   const R = ROLES[role], k = role === 'keeper', cnt = {}; for (const r of deal.roles) cnt[r] = (cnt[r] || 0) + 1; const hint = (i, t) => `<p class="hint">${ic(i)}<span>${t}</span></p>`;
-  modal(`<div class="rv" style="--c:${RCOL[role]}"><div class="rvp">${mark(role, 'huge')}</div><div class="rvb"><em>你的身份，坐 <b>${deal.at} 号位</b></em><h2>${R.n}</h2><p class="lead">${R.goal}。</p>${goal(role)}${rec.n ? '' : hint('ppl', k ? `你先从${NUM[n]}名角色里选一名，其中${NUM[CD.LORDS().length] || CD.LORDS().length}名有掌灯技。选完亮出，其他人再各从五名里选。` : `掌灯人已经选好角色并亮出。轮到你从${NUM[n]}名里选一名。`)}${!rec.n && opt.n === 8 ? hint('skill', `${k ? '开局你' : '掌灯人开局'}可以「明察」一名角色：看其是不是熄灯客，所有人都能看到结果。`) : ''}${rec.n ? '' : hint('eye', k ? '你的身份公开，由你先行动。其他人的身份要靠猜。' : '其他人的身份你不知道，他们也不知道你的。')}<div class="cnt">${Object.keys(ROLES).map(r => `<span class="${r === role ? 'on' : ''}">${mark(r)}${ROLES[r].n}<b>${cnt[r]}</b></span>`).join('')}</div><div class="row"><button class="ok" id="goo">去选角色</button></div></div></div>`, 'reveal', null);
+  modal(`<div class="rv" style="--c:${RCOL[role]}"><div class="rvp">${mark(role, 'huge')}</div><div class="rvb"><em>你的身份，坐 <b>${deal.at} 号位</b></em><h2>${R.n}</h2><p class="lead">${R.goal}。</p>${goal(role)}${life.totals.n ? '' : hint('ppl', k ? `你先从${NUM[n]}名角色里选一名，其中${NUM[CD.LORDS().length] || CD.LORDS().length}名有掌灯技。选完亮出，其他人再各从五名里选。` : `掌灯人已经选好角色并亮出。轮到你从${NUM[n]}名里选一名。`)}${!rec.n && opt.n === 8 ? hint('skill', `${k ? '开局你' : '掌灯人开局'}可以「明察」一名角色：看其是不是熄灯客，所有人都能看到结果。`) : ''}${rec.n ? '' : hint('eye', k ? '你的身份公开，由你先行动。其他人的身份要靠猜。' : '其他人的身份你不知道，他们也不知道你的。')}<div class="cnt">${Object.keys(ROLES).map(r => `<span class="${r === role ? 'on' : ''}">${mark(r)}${ROLES[r].n}<b>${cnt[r]}</b></span>`).join('')}</div><div class="row"><button class="ok" id="goo">去选角色</button></div></div></div>`, 'reveal', null);
   $('goo').onclick = close; $('goo').focus({preventScroll: true});
 }
 /* 全部角色：按职业筛，或搜名字、技能 */
@@ -466,7 +471,7 @@ function pilot(g, p, r) {
   const m = g === G && driver(p); if (!m) return null; if (r.poll && p === me && mute.has(r.poll)) return null;
   return (async () => {
     const ctl = new AbortController(), w = mull = {g, p, m, play: r.t === 'play', open: p === me || g.cur === p, ctl}, back = () => g === G && p.human ? ask(p, r) : r.ai ? r.ai() : r.none ?? null; render(); muse();
-    try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; if (x.calls) saveLM(); LLM.note(g, p, r, x); return x.a; }
+    try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; if (x.calls) saveLM(); LLM.note(g, p, r, x); if (p !== me) g.llm = 1; return x.a; }
     catch (e) { const sub = async () => { const a = await (r.ai ? r.ai() : r.none ?? null); LLM.missed(g, p, r, a); return a; };
       if (!(e instanceof LLM.Fail)) console.error(e); if (g !== G || e.k === 'stop') return back(); sent++; subs++; if (e.k !== 'rule') misses.set(m.id, (misses.get(m.id) || 0) + 1); // 答得不合规则只换电脑打这一步；接口不通就停下来说清楚
       if (e.stop || misses.get(m.id) >= 3) { halts.set(m.id, e.message || '出错了。'); stopped(m); return p.human ? back() : sub(); } return sub();
@@ -658,7 +663,7 @@ function autoTag(e) {
   guess[a.i] = 'snuff'; tagged.add(a.i); if (!calm) seats[a.i].querySelector('.role').animate([{transform: 'scale(1.9)'}, {transform: 'none'}], {duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)'});
 }
 async function onEv(e) {
-  if (e.t === 'over') { CD.HAT.stop(); CD.PROPS.stop(); CD.ROPE.stop(); render(); await wait(700); if (G) result(); return; }
+  if (e.t === 'over') { book(G); CD.HAT.stop(); CD.PROPS.stop(); CD.ROPE.stop(); render(); await wait(700); if (G) result(); return; }
   if (e.t === 'die') readyRecap(); autoTag(e); let ms = beat(e); if (skipAll) { CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); CD.ROPE.stop(); return; } stale(); const g = G, was = now;
   if (e.t === 'round') sky(Math.min(.55, g.round / 24));
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
@@ -1115,7 +1120,7 @@ function seek() {
 let recapP = null; const recap = () => recapP ||= new Promise((ok, no) => { const e = document.createElement('script'); e.src = $('recap-js').href; e.onload = ok; e.onerror = () => { recapP = null; no(new Error('对局回顾没取到')); }; document.head.append(e); });
 const readyRecap = () => { recap().catch(() => {}); SND.fetch('dawn'); ART.load(['dawn']); };
 function result() {
-  SND.end(); const g = lastG = G, w = G.won(me), even = G.over.side === 'draw'; req = null; rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); if (G.over.side === 'keeper') sky(1);
+  SND.end(); const g = lastG = G, w = G.won(me), even = G.over.side === 'draw'; req = null; if (G.over.side === 'keeper') sky(1);
   const star = !even && (w ? me : G.ps.find(p => G.won(p) && p.alive) || G.ps.find(p => G.won(p))); VO.say(even ? ['n/even'] : ['n/end-' + G.over.side, star ? hd(star).id + '/win' : '', w ? 'n/win' : 'n/lose'], {add: true});
   const btns = [['r1', '回首页', () => { G = null; close(); home(); }], ['r2', '看记录', () => logs()], ['r3', '再来一局', () => { G = null; close(); CD.RECAP?.stop(); sky(0); draft(); }, true]], go = () => { if (G === g) CD.RECAP.play($('recap'), {G, me, ART, SND, ROLES, ic, mark, hd, btns}); };
   /* 取不到就再试一次，还不行就只报胜负 */

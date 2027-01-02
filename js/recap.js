@@ -2,27 +2,7 @@
    数据只来自引擎记下的流水账（G.tape，见 js/engine.js 的 film），联机时服务器打完才发。画面只看歌放到第几秒 */
 (function (CD) {
 'use strict';
-/* ---------- 评分。分值是用户定的，要改先问 ---------- */
-const W = {hit: 10, foul: -10, ko: 15, slip: -15, save: 25, heal: 10, tank: 3, ctrl: 5}; // foul、slip：打伤、击倒同伴；tank：被别人打；ctrl：拿走或弃掉对手的牌
-const team = r => r === 'guard' ? 'keeper' : r, ally = (a, b) => a.role !== 'loner' && team(a.role) === team(b.role);
-/* S：每个人的各项数目、得分、评分；H：高光，一个人在一个回合里得的分算一段，分高的在前 */
-function tally(G) {
-  const P = G.ps, S = P.map(() => ({hit: 0, foul: 0, ko: 0, slip: 0, save: 0, heal: 0, tank: 0, ctrl: 0})), M = new Map(), low = new Set();
-  const add = (x, e, i, k, n, to) => { S[i][k] += n; if (k === 'tank') return; const id = e.no + '/' + i; let m = M.get(id); if (!m) M.set(id, m = {i, no: e.no, rd: e.rd, pts: 0, l: [], sum: {}}); m.pts += n * W[k]; m.l.push({x, k, n, to}); m.sum[k] = (m.sum[k] || 0) + n; };
-  (G.tape || []).forEach((e, x) => {
-    const p = P[e.p];
-    if (e.t === 'dying') low.add(e.p);
-    else if (e.t === 'dmg' && e.src !== undefined && e.src !== e.p) { add(x, e, e.src, ally(P[e.src], p) ? 'foul' : 'hit', e.n, e.p); add(x, e, e.p, 'tank', e.n); }
-    else if (e.t === 'heal') { const back = low.has(e.p) && e.hp > 0; if (back) low.delete(e.p); if (e.src !== undefined && e.src !== e.p && ally(P[e.src], p)) add(x, e, e.src, back ? 'save' : 'heal', back ? 1 : e.n, e.p); }
-    else if (e.t === 'die') { low.delete(e.p); if (e.src !== undefined && e.src !== e.p) add(x, e, e.src, ally(P[e.src], p) ? 'slip' : 'ko', 1, e.p); }
-    else { const c = grab(e); if (c && !ally(P[c.by], P[c.of])) add(x, e, c.by, 'ctrl', c.n, c.of); }
-  });
-  const pts = S.map(s => Object.keys(W).reduce((a, k) => a + s[k] * W[k], 0)), avg = Math.max(1, pts.reduce((a, v) => a + Math.max(0, v), 0) / P.length);
-  S.forEach((s, i) => { s.i = i; s.pts = pts[i]; s.score = Math.round(Math.min(10, 6 * Math.sqrt(Math.max(0, pts[i]) / avg)) * 10) / 10; s.cat = {hit: s.hit * W.hit, ko: s.ko * W.ko, save: s.save * W.save + s.heal * W.heal, tank: s.tank * W.tank, ctrl: s.ctrl * W.ctrl}; });
-  return {S, H: [...M.values()].filter(m => m.pts > 0).sort((a, b) => b.pts - a.pts || b.no - a.no)};
-}
-/* 谁拿走或弃掉了谁的牌。自愿给出去的（gift）不算 */
-const grab = e => { const by = e.t === 'move' ? e.by ?? e.to : e.t === 'discard' ? e.by : undefined, of = e.t === 'move' ? e.from : e.p; return by === undefined || e.gift || by === of || e.to === of ? null : {by, of, n: e.n}; };
+const {W, ally, tally, grab} = CD.CAREER; // 评分在 js/career.js，战绩也用它
 
 /* ---------- 把一段高光剪成镜头 ----------
    每个镜头 {t, a 出手的, b 挨着的, c 牌, sk 技能, n 点数, hp: [前, 后, 上限], say, len 占几小节}。
