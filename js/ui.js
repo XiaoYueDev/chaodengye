@@ -346,7 +346,7 @@ const tri = d => `<svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path 
 /* back：关掉时回到哪里；at：先打开哪一段回放 */
 function logs(back, at) {
   back = typeof back === 'function' ? back : null; let who = me, tab = 'rep', cur = 'all', foc = null, pick = null; const nm = () => who === me ? '我' : who.n, R = story(), any = G.logs.some(l => l.cls === 'why'), byStep = new Map(), clip = reels.filter(r => r.steps.length && r.steps.some(x => !x.cast)); for (const r of clip) byStep.set(r.step, (byStep.get(r.step) || []).concat(r));
-  modal(head('对局记录', `<div class="lt0">${tabs('lt', [['rep', '事件回放'], ['map', '走势']], 'rep')}</div>`).replace('<button data-x', `<button id="lq" aria-pressed="false">${ic('eye')}电脑思路</button><button data-x`)
+  modal(head('对局记录', `<div class="lt0">${tabs('lt', [['rep', '事件回放'], ['map', '走势']], 'rep')}</div>`).replace('<button data-x', `<button id="lq" aria-pressed="false">${ic('eye')}电脑思路</button>${saved() ? '<button id="lx">导出</button>' : ''}<button data-x`)
     + `<div class="zrb"><div class="zevs"><div class="zflt" id="lf"><button data-f="all">全部</button><button data-f="who">和<u class="pk" title="点这里换角色"><span></span><i>▾</i></u>有关</button><button data-f="hot">伤害与回复</button></div><div id="lw" class="lw" hidden>${G.ps.map((p, i) => `<button data-i="${i}">${fc(p)}${p === me ? '我' : p.n}</button>`).join('')}</div><div id="lr" class="lp"></div></div>
       <div class="zpl"><div class="zhd0"></div><div class="zbx"></div><p class="zsay" aria-live="polite"></p><div class="zctl0"><button id="z0" aria-label="上一步">${tri(-1)}</button><button id="z2" aria-label="下一步">${tri(1)}</button><button class="zpp" id="z1"></button><div class="ztrk"><i></i></div><span id="z3"></span></div></div></div><div id="lp" class="lp" hidden></div>`, 'doc logs zrep');
   const sheet = $('sheet').parentNode, list = $('sheet').querySelector('.zevs'), on = () => whyG === G, bye = () => { halt(); (back || close)(); }; modalClose = bye; for (const x of $('sheet').querySelectorAll('[data-x]')) x.onclick = bye;
@@ -377,7 +377,7 @@ function logs(back, at) {
   const look = () => { const r = R.find(r => r.turns.some(t => t.id === pick)), t = r && r.turns.find(t => t.id === pick); for (const x of $('lp').querySelectorAll('.at')) x.classList.toggle('sel', +x.dataset.id === pick); $('ld').innerHTML = t ? `${on() && !G.over ? '<p class="spoil">下面会露出电脑的手牌和身份。</p>' : ''}<p class="ldh">${r.n ? `第 ${r.n} 轮` : '开局'}<em>点图上的一列，换一个回合看</em></p>${body(r, t)}` : ''; };
   const map = x => { const old = $('lp').querySelector('.lsc'), left = x && old ? old.scrollLeft : 1e6, c = chart(R, foc); $('lp').innerHTML = c ? `<div id="ln">${c}</div><div id="ld"></div>` : '<p>还没有人行动过。</p>'; if (!c) return; const sc = $('lp').querySelector('.lsc'); sc.scrollLeft = left; if (!x) $('lp').scrollTop = 0; if (pick === null) pick = +[...sc.querySelectorAll('.at')].pop().dataset.id; look();
     sc.onclick = e => { const a = e.target.closest('.at'); if (a) { pick = +a.dataset.id; look(); } }; for (const b of $('lp').querySelectorAll('.lnm button')) b.onclick = () => { foc = foc === +b.dataset.i ? null : +b.dataset.i; map(true); }; if ($('lall')) $('lall').onclick = () => { foc = null; map(true); }; };
-  const q = $('lq'), qs = () => q.setAttribute('aria-pressed', on()); q.onclick = () => { if (!any) { q.innerHTML = G.notes || G.over ? '还没有电脑的决定' : '打完这局才能看'; return; } whyG = on() ? null : G; qs(); go(true); }; qs();
+  const q = $('lq'), qs = () => q.setAttribute('aria-pressed', on()); q.onclick = () => { if (!any) { q.innerHTML = G.notes || G.over ? '还没有电脑的决定' : '打完这局才能看'; return; } whyG = on() ? null : G; qs(); go(true); }; qs(); if ($('lx')) $('lx').onclick = () => save(t => { const o = $('sheet').querySelector('.zsay'); halt(); o.textContent = t; $('lx').textContent = '已导出'; });
   clipAt = clip.includes(at) ? at : clip[clip.length - 1] || null; i = clipAt ? clipAt.steps.length - 1 : 0; name(); flt(); go(); draw();
 }
 function cards() {
@@ -408,7 +408,7 @@ function detail(p) {
   const h = hd(p); modal(`<div class="detail">${h === CD.VEIL ? `<div class="hcard" style="--f:${FAC[h.fac]}">${ART.full(h.id)}</div>` : heroCard(h, p.veil ? null : p.sk, facOf(p))}<div class="who"><header><h2>${h.n}</h2><div class="idn">${p.shown || p === me ? `${mark(p.role)}<b>${ROLES[p.role].n}</b>` : `<span class="mk">${ic('eye')}</span><b>身份未知</b>`}</div></header>${seatStats(p)}${e ? `<h3>装备</h3><div class="klist gear">${e}</div>` : ''}${st.length ? `<h3>状态</h3>${chips(st)}` : ''}${stash.map(x => `<h3>${x[0]}</h3><div class="tray"><div class="cards">${x[1].map(c => cardHTML(c)).join('')}</div></div>`).join('')}${TALES && TALES[h.id] ? `<h3>故事</h3><div class="past">${brief(h.id)}</div>${taleRows(h)}` : ''}</div></div>`, 'wide seat1'); justify(); const b = $('sheet').querySelector('.more'); if (b) b.onclick = () => tale(h.id); }
 $('btnLog').innerHTML = ic('replay'); $('btnLog').onclick = () => logs();
 $('btnQuit').onclick = () => { if (!G || G.over) { quit(); return; } modal(say('leave', '离开这局？', `${G.round ? stats([['round', '已打', G.round + ' 轮'], ['ppl', '在场', `${G.alive().length}/${G.ps.length} 人`]]) : ''}<p>${net ? '你的座位交给电脑接着打，这一局回不来了。只是想歇一下，可以用托管。' : '进度不会保留，也不计入战绩。'}</p>`, `<div class="row"><button data-x>继续玩</button><button class="ok" id="q1">离开</button></div>`)); $('q1').onclick = quit; };
-function quit() { tipHide(); if (net) { net.leave(); return; } mull?.ctl.abort(); mull = null; const r = req; if (G) { const g = G; G = null; g.over = g.over || {side: 'none', why: '离开'}; } req = null; $('modal').hidden = true; modalClose = null; if (r) r.resolve(r.none ?? null); home(); }
+function quit() { tipHide(); if (net) { net.leave(); return; } mull?.ctl.abort(); mull = null; const r = req; if (G) { const g = lastG = G; G = null; g.over = g.over || {side: 'none', why: '离开'}; } req = null; $('modal').hidden = true; modalClose = null; if (r) r.resolve(r.none ?? null); home(); }
 const TAGS = '有人攻击掌灯人、对其造成伤害或喂【毒菇】，这人头像上的“？”就自动改成“熄”。群体伤害不算，每人只改一次，「明察」查出不是熄灯客的不改。';
 /* 手机顶栏放不下，除了离开都收进“更多” */
 function menu() {
@@ -455,11 +455,18 @@ function pilot(g, p, r) {
   return (async () => {
     const ctl = new AbortController(), w = mull = {g, p, m, play: r.t === 'play', open: p === me || g.cur === p, ctl}, back = () => g === G && p.human ? ask(p, r) : r.ai ? r.ai() : r.none ?? null; render(); muse();
     try { const x = await LLM.decide(m, g, p, r, ctl.signal); if (g !== G) return back(); misses.delete(m.id); sent += x.calls; if (x.calls) saveLM(); LLM.note(g, p, r, x); return x.a; }
-    catch (e) {
+    catch (e) { const sub = async () => { const a = await (r.ai ? r.ai() : r.none ?? null); LLM.missed(g, p, r, a); return a; };
       if (!(e instanceof LLM.Fail)) console.error(e); if (g !== G || e.k === 'stop') return back(); sent++; subs++; if (e.k !== 'rule') misses.set(m.id, (misses.get(m.id) || 0) + 1); // 答得不合规则只换电脑打这一步；接口不通就停下来说清楚
-      if (e.stop || misses.get(m.id) >= 3) { halts.set(m.id, e.message || '出错了。'); stopped(m); return back(); } return r.ai ? r.ai() : r.none ?? null;
+      if (e.stop || misses.get(m.id) >= 3) { halts.set(m.id, e.message || '出错了。'); stopped(m); return p.human ? back() : sub(); } return sub();
     } finally { if (mull === w) mull = null; muse(); setBtns(); if (g === G) render(); }
   })();
+}
+/* 把这一局存成文件：大模型每一步看到什么、问了什么、怎么答的。刚打完的那局回首页后也还能导出，开新局就换成新的 */
+let lastG = null; const saved = () => { const g = G || lastG; return LLM && g && LLM.kept(g) ? g : null; };
+function save(say) {
+  const g = saved(); if (!g) { say('这一局还没有大模型的决定'); return; } const t = new Date(), z = n => String(n).padStart(2, '0'), name = `chaodengye-${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}.json`;
+  const text = LLM.dump(g, g.ps.map((p, i) => { const m = modelAt(i); return m ? LLM.title(m) : i ? '电脑' : '玩家'; }), document.querySelector('script[src*="llm.js"]').src.split('v=')[1] || ''), b = new Blob([text], {type: 'application/json'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  say(`已存成 ${name}，${LLM.kept(g)} 步，${(b.size / 1048576).toFixed(1)} MB`);
 }
 function stopped(m) { const g = G; if (!$('modal').hidden) { setTimeout(() => { if (g === G && !g.over && halts.has(m.id)) stopped(m); }, 600); return; } /* 正开着别的弹窗，等它关了再说 */ const mine = modelAt(0) === m; modal(say('lose', '大模型停了', `<p><b>${esc(LLM.title(m))}</b>：${halts.get(m.id)}</p><p>${mine ? '你的座位交还给你，它管的其他座位先由电脑接着打。' : '它管的座位先由电脑接着打。'}改好设置，或点“再试一次”，就会接回去。</p>`, '<div class="row"><button id="lmS">改设置</button><button class="ok" id="lmR">再试一次</button></div>')); $('lmS').onclick = () => { lmOn = m.id; llmPanel(); }; $('lmR').onclick = () => { resume(m); close(); }; }
 const resume = m => { halts.delete(m.id); misses.delete(m.id); setBtns(); };
@@ -507,7 +514,7 @@ function llmPanel() {
     <h3>哪些座位交给大模型</h3><div class="lmb" id="lmB" role="group" aria-label="交给哪个模型"></div><p class="lmh" id="lmH"></p><div class="lmq" role="group" aria-label="一次选好">${[['o', 'ppl', '其他人'], ['a', 'chat', '所有人'], ['', 'hand', '都不交']].map(([a, i, t]) => `<button data-a="${a}">${ic(i)}${t}</button>`).join('')}</div><div class="lms n${n}">${Array.from({length: n}, (_, i) => `<button data-i="${i}" style="grid-area:${i ? CELL[n - 1][i - 1] : n > 5 ? '2/3' : '2/2/3/4'}">${inG ? fc(G.ps[i]) : ic(i ? 'ppl' : 'sun')}<b>${name(i)}</b><em></em></button>`).join('')}</div>
     <div class="tgr">${ic('round')}<b>最多等</b><div class="seg" id="lmW">${[30, 60, 120].map(x => `<button data-v="${x}">${x}秒</button>`).join('')}</div><p>每一步等这么久还没回答，或答得不合规则，就由电脑代打这一步。</p></div>
     <div class="tgr">${ic('key')}<b>记住 Key</b><div class="seg" id="lmP"><button data-v="1">开</button><button data-v="">关</button></div><p>只存在这台设备的浏览器里，每个 Key 只发给它自己的接口地址。关掉后，刷新网页就要重填。公用电脑请关掉。</p></div>
-    <ul class="lmn"><li>${ic('bolt')}用的是你自己的额度。八人局里，一个座位一局大约要问 30 到 40 次。</li><li>${ic('eye')}大模型只看得到它那个座位能看到的东西，不知道别人的手牌和身份。</li><li>${ic('book')}它每一步的理由，在对局记录里点“电脑思路”就能看到。</li></ul><p id="lmC" class="lmc"></p></div>`, 'llm');
+    <ul class="lmn"><li>${ic('bolt')}用的是你自己的额度。八人局里，一个座位一局大约要问 30 到 40 次。</li><li>${ic('eye')}大模型只看得到它那个座位能看到的东西，不知道别人的手牌和身份。</li><li>${ic('book')}它每一步的理由，在对局记录里点“电脑思路”就能看到。</li></ul>${saved() ? `<div class="tgr">${ic('book')}<b>导出对局</b><button id="lmX">存成文件</button><p role="status">把${G ? '这' : '上一'}局大模型每一步看到的局面、选项和选择存成文件，方便找出它哪里打错。里面有所有人的手牌和身份，没有 Key。</p></div>` : ''}<p id="lmC" class="lmc"></p></div>`, 'llm'); if ($('lmX')) $('lmX').onclick = () => save(t => { $('lmX').parentNode.lastChild.textContent = t; });
   const chip = m => `<button data-id="${m.id}" aria-pressed="${m === c}" class="${halts.has(m.id) ? 'bad' : ''}"><i class="mno m${lmNo(m)}">${lmNo(m)}</i><span>${m.model.trim() ? esc(LLM.title(m)) : '新模型'}</span></button>`;
   const E = () => { const e = LLM.endpoint(c.url, c.model); $('lmE').textContent = !c.url ? '支持 OpenAI、Anthropic 格式的对话接口，也支持 jev 这类决策模型。' : e ? '会请求 ' + e.url : '地址看不懂，应该像 https://…/v1 这样。'; $('lmE').className = c.url && !e ? 'bad' : ''; };
   const J = () => { const t = LLM.level(c), g = !!LLM.endpoint(c.url, c.model)?.judge; $('lmJ').parentNode.hidden = g; if (g) { $('lmI').textContent = '这是决策模型：只从选项里挑，不思考，也不写理由。'; return; } for (const b of $('lmJ').children) { b.className = b.dataset.v === t ? 'on' : ''; b.setAttribute('aria-pressed', b.dataset.v === t); } $('lmI').textContent = t === 'off' ? '直接回答，最快。' : t === 'auto' ? '不带这项设置，由服务商决定，多半会思考。' : '想得越多越慢，一步可能要几十秒。'; };
@@ -1101,7 +1108,7 @@ function seek() {
 let recapP = null; const recap = () => recapP ||= new Promise((ok, no) => { const e = document.createElement('script'); e.src = $('recap-js').href; e.onload = ok; e.onerror = () => { recapP = null; no(new Error('对局回顾没取到')); }; document.head.append(e); });
 const readyRecap = () => { recap().catch(() => {}); SND.fetch('dawn'); ART.load(['dawn']); };
 function result() {
-  SND.end(); const g = G, w = G.won(me), even = G.over.side === 'draw'; req = null; rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); if (G.over.side === 'keeper') sky(1);
+  SND.end(); const g = lastG = G, w = G.won(me), even = G.over.side === 'draw'; req = null; rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); if (G.over.side === 'keeper') sky(1);
   const star = !even && (w ? me : G.ps.find(p => G.won(p) && p.alive) || G.ps.find(p => G.won(p))); VO.say(even ? ['n/even'] : ['n/end-' + G.over.side, star ? hd(star).id + '/win' : '', w ? 'n/win' : 'n/lose'], {add: true});
   const btns = [...net ? [['', CD.CHAT.button]] : [], ['r1', '回首页', () => { if (net) { net.leave(); return; } G = null; close(); home(); }], ['r2', '看记录', () => logs()], ['r3', net ? '回房间' : '再来一局', () => { G = null; close(); CD.RECAP?.stop(); sky(0); if (net) net.again(); else draft(); }, true]], go = () => { if (G === g) CD.RECAP.play($('recap'), {G, me, ART, SND, ROLES, ic, mark, hd, btns, man: p => net && p !== me ? net.name(p.i) : '', drawn: () => net && CD.CHAT.count()}); };
   /* 取不到就再试一次，还不行就只报胜负 */
