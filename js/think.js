@@ -10,7 +10,7 @@ const OPEN = CD.OPEN = new Set(['needle', 'joy', 'yin', 'sand', 'stars', 'bees',
 const isCard = x => !!x && typeof x === 'object' && x.id !== undefined && x.h > 0 && !!CD.KINDS[x.k], team = r => r === 'guard' ? 'keeper' : r;
 
 /* ---------- 复制一局 ---------- */
-class Trial extends CD.Game { constructor(G, cp, seed) { super({roles: [], heroes: [], seed, scout: false}); for (const k in G) if (typeof G[k] !== 'function' && !/^(R|io|logs|hard|notes|trace|seen3)$/.test(k)) this[k] = cp(G[k]); for (const p of this.ps) p.human = false; } log() {} ev() {} skill() {} }
+class Trial extends CD.Game { constructor(G, cp, seed) { super({roles: [], heroes: [], seed, scout: false}); for (const k in G) if (typeof G[k] !== 'function' && !/^(R|io|logs|tape|hard|notes|trace|seen3)$/.test(k)) this[k] = cp(G[k]); for (const p of this.ps) p.human = false; } log() {} ev() {} skill() {} }
 const fixed = new Set([CD.SCOUT, CD.JOY, CD.VEIL]); for (const h of Object.values(CD.HEROES)) { fixed.add(h); h.skills.forEach(s => fixed.add(s)); }
 /* 返回 [复制的局, 原来的牌或人 → 复制的]。技能和角色资料是常量，不复制 */
 function copy(G, seed) {
