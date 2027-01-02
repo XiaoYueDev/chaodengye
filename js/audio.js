@@ -279,7 +279,7 @@ function cues(e, me) {
   }).map(([k,v,dt]) => [k, v * (['round','move','draw','discard','mark','flip','miss','show'].includes(k) ? .49 :
     k.startsWith('sk:') || ['my','dying','die'].includes(k) ? 1 : .8), dt]);
 }
-CD.AUDIO = {init, begin, end, cues, load, score, wire, duck, song, again, spot: at, hold, quiet, greet, get singing() { return cur ? cur.k : ''; }, port: () => ac && W ? {ac, W} : null, get vol() { return vol; }, get on() { return on; },
+CD.AUDIO = {init, begin, end, cues, load, score, wire, duck, song, again, fetch: k => { if (on && vol.music) bytes(k).catch(() => {}); }, spot: at, hold, quiet, greet, get singing() { return cur ? cur.k : ''; }, port: () => ac && W ? {ac, W} : null, get vol() { return vol; }, get on() { return on; },
   play(k, o) { try { play(k, o); } catch (e) { /* 声音失败不影响对局 */ } },
   fx(k, x, rate) { try { return fx(k, x, rate); } catch (e) { return () => {}; /* 同上 */ } }, get fxKeys() { return Object.keys(fxTable); },
   /* pan：-1 最左，1 最右；fast：快速模式，延后和余音都收短 */

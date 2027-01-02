@@ -57,7 +57,7 @@ function justify() {
 }
 const TUNE = {home: 'main', world: 'main', lobby: 'main', pick: 'heroes'}; // 哪一页放哪首歌；对局里的配乐由 js/battle.js 按局势换
 const VERSE = 16.2; // 《同上灯楼》第 18 秒开口唱。选将时间短，跳过前奏，从开口前一小节放起
-const show = id => { CD.GRAND.stop(); CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
+const show = id => { CD.RECAP?.stop(); CD.GRAND.stop(); CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); SND.song(TUNE[id] || '', id === 'pick' && !all && $('pick').hidden ? VERSE : null); document.body.classList.toggle('play', id !== 'home'); document.body.classList.toggle('tall', id === 'game' || id === 'lobby' || (id === 'pick' && !all)); /* tall：手机要竖着用的页面 */ for (const s of ['home', 'pick', 'world', 'lobby', 'game']) $(s).hidden = s !== id; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- 首页与选角色 ---------- */
@@ -613,7 +613,7 @@ function autoTag(e) {
 }
 async function onEv(e) {
   if (e.t === 'over') { CD.HAT.stop(); CD.PROPS.stop(); render(); await wait(700); if (G) result(); return; }
-  autoTag(e); let ms = beat(e); if (skipAll) { CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); return; } stale(); const g = G, was = now;
+  if (e.t === 'die') readyRecap(); autoTag(e); let ms = beat(e); if (skipAll) { CD.SWORD.stop(); CD.PORRIDGE.stop(); CD.SHIELD.stop(); CD.HAT.stop(); CD.DRUM.stop(); CD.PROPS.stop(); return; } stale(); const g = G, was = now;
   if (e.t === 'round') sky(Math.min(.55, g.round / 24));
   SND.ev(e, me, from2(e.from || e.p), opt.speed === 2); VO.ev(e, me, from2(e.from || e.p), opt.speed === 2);
   for (const k of ['SWORD', 'PORRIDGE', 'SHIELD', 'HAT', 'DRUM', 'PROPS']) CD[k].ev(G, e, p => seats[p.i], rate); const drawn = stage(e); if (e.t === 'turn' && e.p === me) { ms = CD.PACE.mine; banner(`${fc(me)}${e.extra ? '你的额外出牌阶段' : '你的回合'}`); }
@@ -1039,15 +1039,15 @@ function seek() {
   const h = $('hand'), l = [...h.querySelectorAll('.card:not(.no)')]; if (!req || req.tray || req.pool || !l.length) return; const a = h.scrollLeft, b = a + h.clientWidth;
   if (!l.some(e => e.offsetLeft >= a - 4 && e.offsetLeft + step * .9 <= b)) slide(l[0].offsetLeft - 48);
 }
+/* 打完以后：全场高光和自己的评分（js/recap.js）。对局中有人出局时就先悄悄取好，到时不用等 */
+let recapP = null; const recap = () => recapP ||= new Promise((ok, no) => { const e = document.createElement('script'); e.src = $('recap-js').href; e.onload = ok; e.onerror = () => { recapP = null; no(new Error('对局回顾没取到')); }; document.head.append(e); });
+const readyRecap = () => { recap().catch(() => {}); SND.fetch('dawn'); ART.load(['dawn']); };
 function result() {
-  SND.end();
-  const w = G.won(me), even = G.over.side === 'draw'; if (req) { req = null; } rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); SND.play(even ? 'even' : w ? 'win' : 'fail'); const star = !even && (w ? me : G.ps.find(p => G.won(p) && p.alive) || G.ps.find(p => G.won(p))); VO.say(even ? ['n/even'] : ['n/end-' + G.over.side, star ? hd(star).id + '/win' : '', w ? 'n/win' : 'n/lose'], {add: true}); if (G.over.side === 'keeper') sky(1);
-  /* 先看谁赢：胜方放大排在前面，出局的人只要阵营赢了也算；存活与否只作小字 */
-  const SIDE = {keeper: '掌灯人一方', snuff: '熄灯客', loner: '独行者'}, win = G.ps.filter(p => G.won(p)), rest = G.ps.filter(p => !G.won(p)), nm = p => `<b>${hd(p).n}${p === me ? '<u>你</u>' : net && net.name(p.i) ? `<u>${net.name(p.i)}</u>` : ''}</b>`, rn = p => `<span class="rn">${mark(p.role)}${ROLES[p.role].n}</span>`, kd = p => `<span class="kd">${ic('sword')}${p.dealt}${ic('out')}${p.kills}</span>`, out = p => p.alive ? '' : '<em class="ko">出局</em>';
-  const show = () => { modal(say(even ? 'leave' : w ? 'win' : 'lose', even ? '平局' : w ? '你赢了' : '你输了', `<p class="lead">${even ? '' : `<b>${SIDE[G.over.side]}获胜</b>，`}${G.over.why}。</p>${stats([['round', '打了', G.round + ' 轮'], ['sword', '你的伤害', me.dealt], ['out', '击倒', me.kills]])}`, '')
-    + (even ? '' : `<h3 class="rh"><i>胜</i>${SIDE[G.over.side]}</h3><div class="wins${win.length < 2 ? ' one' : ''}">${win.map(p => `<div><span class="wp">${ART.portrait(hd(p).id)}${out(p)}</span>${nm(p)}${rn(p)}${kd(p)}</div>`).join('')}</div><h3 class="rh no"><i>负</i>其他人</h3>`)
-    + `<div class="res">${rest.map(p => `<div>${fc(p)}<p>${nm(p)}${out(p)}</p>${rn(p)}${kd(p)}</div>`).join('')}</div><div class="row"><button id="r1">回首页</button><button id="r2">看记录</button><button class="ok" id="r3">再来一局</button></div>`, '', null);
-  $('r1').onclick = () => { if (net) { net.leave(); return; } G = null; close(); home(); }; $('r3').onclick = () => { G = null; close(); sky(0); if (net) net.again(); else draft(); }; if (net) { $('r3').textContent = '回房间'; $('r1').insertAdjacentHTML('beforebegin', CD.CHAT.button); CD.CHAT.count(); } $('r2').onclick = () => logs(show); }; show();
+  SND.end(); const g = G, w = G.won(me), even = G.over.side === 'draw'; req = null; rec.n = (rec.n || 0) + 1; rec.w = (rec.w || 0) + (w ? 1 : 0); store.set('rec', rec); if (G.over.side === 'keeper') sky(1);
+  const star = !even && (w ? me : G.ps.find(p => G.won(p) && p.alive) || G.ps.find(p => G.won(p))); VO.say(even ? ['n/even'] : ['n/end-' + G.over.side, star ? hd(star).id + '/win' : '', w ? 'n/win' : 'n/lose'], {add: true});
+  const btns = [...net ? [['', CD.CHAT.button]] : [], ['r1', '回首页', () => { if (net) { net.leave(); return; } G = null; close(); home(); }], ['r2', '看记录', () => logs()], ['r3', net ? '回房间' : '再来一局', () => { G = null; close(); CD.RECAP?.stop(); sky(0); if (net) net.again(); else draft(); }, true]], go = () => { if (G === g) CD.RECAP.play($('recap'), {G, me, ART, SND, ROLES, ic, mark, hd, btns, man: p => net && p !== me ? net.name(p.i) : '', drawn: () => net && CD.CHAT.count()}); };
+  /* 取不到就再试一次，还不行就只报胜负 */
+  recap().catch(() => recap()).then(go).catch(() => { if (G !== g) return; modal(say(even ? 'leave' : w ? 'win' : 'lose', even ? '平局' : w ? '你赢了' : '你输了', `<p class="lead">${G.over.why}。</p>`, '') + `<div class="row">${btns.map(([id, n, , ok]) => id ? `<button id="${id}"${ok ? ' class="ok"' : ''}>${n}</button>` : n).join('')}</div>`, '', null); for (const [id, , f] of btns) if (id) $(id).onclick = f; });
 }
 home();
 /* 给联机（online.js）用的入口 */
@@ -1055,7 +1055,7 @@ CD.UI = {$, ic, mark, fc, head, show, modal, close, home, render, table, onEv, a
   get G() { return G; }, get req() { return req; }, set net(x) { net = x; document.body.classList.toggle('net', !!x); }, set rush(x) { rush = x; }, set auto(x) { auto = x; setBtns(); },
   log(l, old) { G.logs.push(...l); if (old) heard = G.logs.length; }, // old：断线回来时补的旧记录，不算进下一步的说明
   /* 离开牌桌，扔掉没答完的询问 */
-  drop() { const r = req; G = null; req = sel = null; $('modal').hidden = true; modalClose = null; if (r) r.resolve(null); },
+  drop() { const r = req; G = null; req = sel = null; $('modal').hidden = true; modalClose = null; CD.RECAP?.stop(); if (r) r.resolve(null); },
   /* 联机选将：借用单人的选角色页，自己排在第一位 */
   draft(d) { const n = CD.SETUPS[d.size].slice(); n.splice(n.indexOf(d.role), 1); const same = deal && deal.net && $('pick').hidden === false; opt.n = d.size;
     deal = {net: true, at: d.no, roles: [d.role, ...n], opts: [d.opts], lord: d.isLord ? 0 : 1, heroes: [d.mine, d.isLord ? null : d.lord]}; all = false; if (!same) sel1 = ''; pickPage(!same); }};

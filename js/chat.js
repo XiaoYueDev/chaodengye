@@ -24,7 +24,7 @@ function count() { for (const b of document.querySelectorAll('.talkb')) { b.data
 
 /* ---------- 气泡：贴在座位的立绘上，不挡名字、体力和手牌数；看不到座位时挂在聊天按钮下面 ---------- */
 function bubble(l) {
-  const seat = l.s >= 0 && !$('game').hidden && $('modal').hidden && document.querySelector(`.seat[data-p="${l.s}"]`), at = seat || [...document.querySelectorAll($('modal').hidden ? '.screen:not([hidden]) .talkb' : '#sheet .talkb, .screen:not([hidden]) .talkb')].findLast(b => b.offsetWidth); if (!at) return;
+  const film = !$('recap').hidden && $('modal').hidden, seat = !film && l.s >= 0 && !$('game').hidden && $('modal').hidden && document.querySelector(`.seat[data-p="${l.s}"]`), at = seat || [...document.querySelectorAll(film ? '#recap .talkb' /* 正放着高光就先记成没看，评分页上才冒气泡 */ : $('modal').hidden ? '.screen:not([hidden]) .talkb' : '#sheet .talkb, .screen:not([hidden]) .talkb')].findLast(b => b.offsetWidth); if (!at) return;
   const key = seat ? l.s : 'btn'; bubs.get(key)?.end(); const b = document.createElement('div'); b.className = seat ? 'bub' : 'bub far'; b.innerHTML = `<span>${seat ? '' : `<b>${esc(l.name)}：</b>`}${esc(l.x)}</span>`; document.body.append(b);
   const r = at.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight, mid = r.left + r.width / 2, x = Math.max(6, Math.min(innerWidth - w - 6, mid - w / 2)); let y = seat ? r.bottom - (parseFloat(getComputedStyle(seat).getPropertyValue('--nh')) || 52) - 7 - h : r.top - h - 9;
   if (!seat && y < 6) { y = r.bottom + 9; b.classList.add('up'); } b.style.left = x + 'px'; b.style.top = Math.max(4, y) + 'px'; b.style.setProperty('--tx', Math.max(14, Math.min(w - 14, mid - x)) + 'px');

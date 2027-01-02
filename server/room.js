@@ -87,7 +87,7 @@ class Room {
   async ev(e) {
     if (this.closed) return; if (!this.live) await new Promise(r => { this.wake = r; }); if (this.closed) return;
     /* 打完了，把带决策依据的完整记录补发给大家。没打完绝不发：里面有别人的手牌和身份 */
-    if (e.t === 'over') { const l = this.G.logs.slice(-3000); for (const m of this.men) if (m.conn) { this.send(m, {k: 'book', l}); m.log = this.logs.length; } }
+    if (e.t === 'over') { const l = this.G.logs.slice(-3000); for (const m of this.men) if (m.conn) { this.send(m, {k: 'book', l, tape: this.G.tape}); /* tape 是对局回顾用的流水账 */ m.log = this.logs.length; } }
     const o = CD.pack(e); for (const m of this.men) if (m.conn) this.news(m, o);
     const G = this.G, P = CD.PACE; let ms = this.beat(e); if (e.t === 'turn') ms = P.mine; if (e.t === 'shut' && G.cur && this.owner(G.cur.i)) ms = Math.min(ms, 350); // 真人的牌打完马上能接着出
     if (e.t === 'mark') ms = e.over !== undefined ? P.over : e.p && !!e.p.link !== !!this.tied?.has(e.p) ? P.link : e.p && e.p.judge.length > (this.hung?.get(e.p) || 0) ? P.put : 0; this.hung = new Map(G.ps.map(p => [p, p.judge.length])); this.tied = new Set(G.ps.filter(p => p.link)); // 翻面、横置、放进判定区要等画面演完

@@ -7,7 +7,7 @@ const PORT = 8000 + process.pid % 1000, N = +process.argv[2] || 3, dir = process
   /* 在网页里不停随机点，直到这一局结束 */
   const bot = () => { const rnd = a => a[Math.random() * a.length | 0], q = s => [...document.querySelectorAll(s)], $ = id => document.getElementById(id); window.__n = {asked: 0, over: 0}; let last = '';
     setInterval(() => { if (!$('pick').hidden || $('game').hidden) { const b = $('goo'), g = document.querySelector('#heroInfo .go'); if (b && !$('modal').hidden) b.click(); else if (!$('pick').hidden && g && !g.disabled) g.click(); return; }
-      if ($('r3')) { window.__n.over = 1; return; } if (!$('tick').hidden && $('tick').dataset.id !== last) { last = $('tick').dataset.id; window.__n.asked++; }
+      if ($('r3')) { window.__n.over = 1; return; } if (!$('recap').hidden) { $('rcSkip')?.click(); return; } /* 对局回顾按真实时间走，跳过 */ if (!$('tick').hidden && $('tick').dataset.id !== last) { last = $('tick').dataset.id; window.__n.asked++; }
       if (!$('modal').hidden) { const c = q('.tray .card'); if (c.length) { rnd(c).click(); const y = $('ty'); if (y && !y.disabled) y.click(); } else document.querySelector('#sheet [data-x]')?.click(); return; }
       const o = q('#btns .ok:not(:disabled)'), ok = q('#btns button:not(:disabled)'), cs = q('#hand .card:not(.no)'), ts = q('.seat.can:not(.sel)'), sk = q('#skills .use:not(.on)'), pc = q('#played .pc.can:not(.sel) .card');
       if (pc.length && !o.length) rnd(pc).click(); else if (o.length && Math.random() < .7) o[0].click(); else if (ts.length && Math.random() < .8) rnd(ts).click(); else if (sk.length && Math.random() < .3) rnd(sk).click(); else if (cs.length && Math.random() < .85) rnd(cs).click(); else if (ok.length) rnd(ok).click(); }, 6); };
