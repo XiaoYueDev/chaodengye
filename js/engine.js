@@ -412,13 +412,13 @@ class Game {
     this.log(`${this.nm(t)}濒死，等待【暖汤】`, 'dmg'); await this.ev('dying', {p: t}); await this.each(t, 'onDying'); if (t.hp <= 0 && t.alive && !this.over) await this.all('seeDying', t, src);
     for (const q of this.order(this.cur?.alive ? this.cur : t)) while (t.hp <= 0 && t.alive && q.alive) {
       const l = q.hand.filter(c => !this.gag(q) && !this.barred(t, q, 'soup') && this.kind(q, c) === 'soup' || (q === t && !this.gag(q) && c.k === 'edge')).concat(q.m.joy || []); if (!l.length) { if (await this.conjureSave(q, t)) continue; break; }
-      const [c] = await this.chooseCards(q, {title: (q === t ? '你已濒死，使用【暖汤】或【姜酒】自救？' : `${t.n}濒死，使用【暖汤】相救？`) + (q.m.joy ? '也可以移去一张「忘忧」。' : ''), list: l, min: 1, max: 1, opt: true, ai: () => this.rescue(q, t) ? [l.find(c => c.k === 'edge') || l[l.length - 1]] : []});
+      const [c] = await this.chooseCards(q, {title: (q === t ? '你已濒死，使用【暖汤】或【姜酒】自救？' : `${t.n}濒死，使用【暖汤】相救？`) + (q.m.joy ? '也可以移去一张「忘忧」。' : ''), list: l, min: 1, max: 1, opt: true, bare: q !== t /* 救别人要自己点牌，免得误救对手 */, ai: () => this.rescue(q, t) ? [l.find(c => c.k === 'edge') || l[l.length - 1]] : []});
       if (!c) { if (await this.conjureSave(q, t)) continue; break; } if (q.m.joy?.includes(c)) { this.dropJoy(q, c); await this.skill(q, '忘忧', '移去一张「忘忧」'); await this.did(q, '移去 1 张“忘忧”'); await this.ev('as', {p: q, k: 'soup', use: true}); } else { const k = this.kind(q, c); await this.take(q, c); const was = await this.played(q, c, k, [t]); if (q !== t) await this.each(t, 'marked', q, k); await this.settle(q, c); await this.heal(t, 1, q !== t ? q : null); await this.done(q, c, k, was); continue; } await this.heal(t, 1, q !== t ? q : null); }
     if (t.hp <= 0 && t.alive) await this.die(t, src); else if (t.alive && !this.over) await this.each(t, 'revived');
   }
   /* 没有实体牌、靠技能“视为使用或打出”基本牌（「天翔」）。conjure 返回 {k, nat, n}：视为哪种牌、属性、回复几点；不发动返回空。真人先问手牌，再问技能 */
   async conjureSave(q, t) { // 濒死时视为使用【暖汤】或【姜酒】
-    if (this.gag(q) || this.barred(t, q, 'soup')) return false; const sd = await this.side(q, 'save', `${q === t ? '你' : t.n}濒死，使用【暖汤】${q === t ? '或【姜酒】自救' : '相救'}？`, () => this.rescue(q, t));
+    if (this.gag(q) || this.barred(t, q, 'soup')) return false; const sd = await this.side(q, 'save', `${q === t ? '你' : t.n}濒死，使用【暖汤】${q === t ? '或【姜酒】自救' : '相救'}？`, () => this.rescue(q, t), undefined, q !== t);
     if (sd) { const c = sd.c, k = this.kind(q, c), was = await this.played(q, c, k, [t], false, sd.o); if (q !== t) await this.each(t, 'marked', q, k); await this.settle(q, c); await this.heal(t, 1, q !== t ? q : null); await this.done(q, c, k, was); await this.sideUsed(q, sd); return true; }
     const x = await this.anyA(q, 'conjure', 'save', `${q === t ? '你' : t.n}濒死`, {to: t}); if (!x) return false; if (this.over || !q.alive || !t.alive) return true;
     this.log(`${this.nm(q)}视为使用【${CD.KINDS[x.k].n}】${q === t ? '' : ' → ' + t.n}`); await this.all('seeVirtual', q, x.k); await this.ev('as', {p: q, k: x.k, use: true}); if (q !== t) await this.each(t, 'marked', q, x.k); await this.heal(t, x.n || 1, q !== t ? q : null); await this.each(q, 'conjured', x.k); return true;
