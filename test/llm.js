@@ -10,6 +10,8 @@ const res = (status, body, h = {}) => ({ok: status < 400, status, text: async ()
   e = await err(async () => { throw TypeError('Failed to fetch'); }); ok('连不上', e.k === 'net', e.message); e = await err(async () => res(200, '<html>')); ok('回的是网页', e.k === 'shape', e.message);
   L.cfg.wait = .05; e = await err((u, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(Error('abort'))))); ok('超时', e.k === 'slow', e.message); L.cfg.wait = 20;
   let n = 0; globalThis.fetch = async () => ++n < 2 ? res(429, {}, {'retry-after': '0.01'}) : say('好'); ok('429 会等一下再试', await L.call(C, M) === '好' && n === 2, n);
+  n = 0; globalThis.fetch = async (u, o) => { if (o.mode === 'no-cors') return res(200, ''); if (++n < 2) throw TypeError('Failed to fetch'); return say('好'); }; ok('用通过的接口断了一下会再连', await L.call(C, M) === '好' && n === 2, n);
+  e = await err(async (u, o) => { if (o.mode === 'no-cors') return res(200, ''); throw TypeError('Failed to fetch'); }); ok('用通过的接口连不上，不当成跨域，也不停掉', e.k === 'net' && !e.stop, e.message); n = 0; e = await err(async () => { n++; return res(429, {error: {message: 'insufficient_quota'}}); }); ok('额度用完不白等', e.k === 'http' && n === 1, n);
   let sent; globalThis.fetch = async (u, o) => { sent = o; return res(200, {content: [{type: 'text', text: 'hi'}]}); }; C.url = 'https://api.anthropic.com'; ok('messages 格式', await L.call(C, M) === 'hi' && sent.headers['x-api-key'] === KEY && !sent.headers.authorization && JSON.parse(sent.body).system[0].text === 's'); C.url = 'https://a.com/v1';
   ok('从一大段话里找出答案', L.dig('<think>{"card":"c1"}</think>我选\n```json\n{"card":"c12","targets":[3]}\n```')?.card === 'c12' && L.dig('没有') === null);
 
